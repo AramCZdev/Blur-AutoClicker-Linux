@@ -20,6 +20,8 @@ mod hotkeys;
 mod hotkeys_linux;
 mod icon;
 mod indicator;
+#[cfg(target_os = "linux")]
+mod linux_repaint;
 mod logging;
 mod notifications;
 mod overlay;

@@ -457,3 +457,16 @@ pub fn start_hotkey_listener(app: AppHandle) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::token_keysym;
+
+    #[test]
+    fn function_keys_map_to_x11_keysyms() {
+        assert_eq!(token_keysym("f1"), Some(0xFFBE));
+        assert_eq!(token_keysym("F12"), Some(0xFFBE + 11));
+        assert_eq!(token_keysym("f24"), Some(0xFFBE + 23));
+        assert_eq!(token_keysym("f25"), None);
+    }
+}

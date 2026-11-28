@@ -237,6 +237,8 @@ impl RunFlagsGuard {
         state.active_click_point_tick.store(0, Ordering::SeqCst);
         crate::icon::set_app_icons(&self.app);
         emit_status(&self.app);
+        #[cfg(target_os = "linux")]
+        crate::linux_repaint::repaint_main_window(&self.app);
     }
 }
 
@@ -395,6 +397,8 @@ fn start_clicker_run(
     let payload = current_status(app);
     crate::icon::set_app_icons(app);
     emit_status(app);
+    #[cfg(target_os = "linux")]
+    crate::linux_repaint::repaint_main_window(app);
 
     std::thread::spawn(move || {
         let mut run = RunFlagsGuard::new(app_handle.clone(), expected_generation);
@@ -450,6 +454,8 @@ pub fn stop_clicker_inner(
         crate::icon::set_app_icons(app);
     }
     emit_status(app);
+    #[cfg(target_os = "linux")]
+    crate::linux_repaint::repaint_main_window(app);
     Ok(payload)
 }
 

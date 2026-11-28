@@ -296,7 +296,12 @@ const NAMED_KEY_MAP: Record<string, string> = {
   rwin: "rightsuper",
 };
 
+const FUNCTION_KEY_DISPLAY_MAP: Record<string, string> = Object.fromEntries(
+  Array.from({ length: 24 }, (_, index) => [`f${index + 1}`, `F${index + 1}`]),
+);
+
 const NAMED_DISPLAY_MAP: Record<string, string> = {
+  ...FUNCTION_KEY_DISPLAY_MAP,
   up: "Up",
   down: "Down",
   left: "Left",
@@ -376,6 +381,7 @@ export const defaultHotkeyLabels: HotkeyDisplayLabels = {
     super: "Super",
   },
   keys: {
+    ...FUNCTION_KEY_DISPLAY_MAP,
     up: "Up",
     down: "Down",
     left: "Left",
@@ -469,6 +475,14 @@ function mainKeyFromCode(
   key: string,
   location?: number,
 ): string | null {
+  const functionKey = /^F(\d{1,2})$/.exec(code);
+  if (functionKey) {
+    const number = Number(functionKey[1]);
+    if (number >= 1 && number <= 24) {
+      return `f${number}`;
+    }
+  }
+
   if (PHYSICAL_KEY_CODE_SET.has(code)) {
     return code;
   }
