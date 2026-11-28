@@ -30,10 +30,22 @@ pub fn repaint_main_window(app: &AppHandle) {
             return;
         }
 
+        // Ask WebKitGTK directly to redraw. A resize alone is not always
+        // enough: after an expose/hide cycle WebKit can keep a stale, empty
+        // backing surface even though the GTK window itself is mapped.
+        let _ = window.with_webview(|webview| {
+            use gtk::prelude::WidgetExt;
+            webview.inner().queue_draw();
+        });
+
         // Tauri window calls are marshalled to the main thread, so doing the
         // waits here does not block the UI event loop.
         let _ = window.set_size(PhysicalSize::new(size.width.saturating_add(1), size.height));
         thread::sleep(Duration::from_millis(30));
+        let _ = window.with_webview(|webview| {
+            use gtk::prelude::WidgetExt;
+            webview.inner().queue_draw();
+        });
         let _ = window.set_size(PhysicalSize::new(size.width, size.height));
     });
 }
