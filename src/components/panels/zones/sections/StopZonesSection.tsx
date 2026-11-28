@@ -11,6 +11,13 @@ import {
   Disableable,
   ToggleBtn,
 } from "../../advanced/sections/shared";
+import {
+  STOP_ZONE_COORD_MAX,
+  STOP_ZONE_COORD_MIN,
+  linePreviewPoints,
+  lineToZone,
+  zoneToLine,
+} from "./stopZoneLine";
 
 interface Props {
   settings: Settings;
@@ -33,6 +40,7 @@ const ACTION_OPTIONS = [
 
 export default function StopZonesSection({ settings, update }: Props) {
   const [drawingIndex, setDrawingIndex] = useState<number | null>(null);
+  const [showDocs, setShowDocs] = useState(false);
   const [showBottomFade, setShowBottomFade] = useState(false);
   const updateRef = useRef(update);
   const zonesRef = useRef<StopZone[]>(settings.stopZones ?? []);
@@ -179,6 +187,17 @@ export default function StopZonesSection({ settings, update }: Props) {
     update({ stopZones: next });
   };
 
+  const updateEndpoint = (
+    index: number,
+    endpoint: "x1" | "y1" | "x2" | "y2",
+    value: number,
+  ) => {
+    const zone = zones[index];
+    if (!zone) return;
+    const nextLine = { ...zoneToLine(zone), [endpoint]: value };
+    updateZone(index, lineToZone(nextLine));
+  };
+
   const removeZone = (index: number) => {
     const next = zones.filter((_, i) => i !== index);
     update({ stopZones: next });
@@ -203,22 +222,70 @@ export default function StopZonesSection({ settings, update }: Props) {
     <div className="adv-sectioncontainer adv-stop-zones-card">
       <div className="adv-card-header">
         <span className="adv-card-title">Custom Stop Zones</span>
-        <ToggleBtn
-          value={settings.stopZonesEnabled}
-          onChange={(v) => {
-            if (drawingIndex !== null && !v) {
-              void cancelDraw();
-            }
-            update({ stopZonesEnabled: v });
-          }}
-        />
+        <div className="adv-zone-header-actions">
+          <button
+            type="button"
+            className="adv-zone-docs-btn"
+            aria-expanded={showDocs}
+            onClick={() => setShowDocs((visible) => !visible)}
+          >
+            {showDocs ? "Hide Docs" : "Docs"}
+          </button>
+          <ToggleBtn
+            value={settings.stopZonesEnabled}
+            onChange={(v) => {
+              if (drawingIndex !== null && !v) {
+                void cancelDraw();
+              }
+              update({ stopZonesEnabled: v });
+            }}
+          />
+        </div>
       </div>
       <CardDivider />
       <div className="adv-card-desc">
-        Draw zones on screen. Stop ends the run as soon as the cursor enters a
-        zone, Pause holds clicks while the cursor stays inside, and Start begins
-        a run on entry and ends that run when the cursor leaves.
+        Each zone is edited as a line between two endpoints. The running clicker
+        still uses the full rectangular area, and the overlay still draws it as
+        a rectangle.
       </div>
+      {showDocs && (
+        <div
+          className="adv-stop-zone-docs"
+          role="region"
+          aria-label="Stop zone documentation"
+        >
+          <strong>Stop zone editor guide</strong>
+          <ul>
+            <li>
+              <strong>Line view:</strong> X1/Y1 is the first corner and X2/Y2 is
+              the opposite corner. Dragging one endpoint past the other swaps
+              the corners; the stored rectangle is rebuilt from the two points.
+            </li>
+            <li>
+              <strong>Editor only:</strong> the line is a visual shorthand in
+              this panel. Failsafe detection and the on-screen overlay keep
+              using the rectangle, so nothing changes while the clicker runs.
+            </li>
+            <li>
+              <strong>Stop:</strong> ends the run as soon as the cursor enters
+              the zone.
+            </li>
+            <li>
+              <strong>Pause:</strong> holds clicks while the cursor stays inside
+              the zone, then resumes when it leaves.
+            </li>
+            <li>
+              <strong>Start:</strong> begins a run on entry and ends that run
+              when the cursor leaves.
+            </li>
+            <li>
+              <strong>On Linux:</strong> set the endpoints with the number
+              fields. The Windows mouse-drawing picker is not available in this
+              build.
+            </li>
+          </ul>
+        </div>
+      )}
       <Disableable enabled={settings.stopZonesEnabled}>
         <div className="adv-stop-zone-body">
           <div className="adv-stop-zone-controls">
@@ -277,101 +344,121 @@ export default function StopZonesSection({ settings, update }: Props) {
                     </div>
                     <div className="adv-zones-empty-title">No zones yet</div>
                     <div className="adv-zones-empty-hint">
-                      Click <strong>Add Zone</strong> above, then click{" "}
-                      <strong>Edit</strong> on a row to draw its area on screen.
+                      Click <strong>Add Zone</strong> above, then set the two
+                      line endpoints in the row. Click <strong>Docs</strong> for
+                      a short guide.
                     </div>
                   </div>
                 ) : (
-                  zones.map((zone, index) => (
-                    <div key={zone.id} className="adv-zone-row">
-                      <span className="adv-zone-index">{index + 1}</span>
-                      <label className="adv-numbox-sm adv-zone-coord">
-                        <span className="adv-unit">X</span>
-                        <NumInput
-                          hoverWheel={false}
-                          value={zone.x}
-                          onChange={(v) => updateZone(index, { x: v })}
-                          min={-99999}
-                          max={99999}
-                        />
-                      </label>
-                      <label className="adv-numbox-sm adv-zone-coord">
-                        <span className="adv-unit">Y</span>
-                        <NumInput
-                          hoverWheel={false}
-                          value={zone.y}
-                          onChange={(v) => updateZone(index, { y: v })}
-                          min={-99999}
-                          max={99999}
-                        />
-                      </label>
-                      <label className="adv-numbox-sm adv-zone-coord">
-                        <span className="adv-unit">W</span>
-                        <NumInput
-                          hoverWheel={false}
-                          value={zone.width}
-                          onChange={(v) => updateZone(index, { width: v })}
-                          min={1}
-                          max={99999}
-                        />
-                      </label>
-                      <label className="adv-numbox-sm adv-zone-coord">
-                        <span className="adv-unit">H</span>
-                        <NumInput
-                          hoverWheel={false}
-                          value={zone.height}
-                          onChange={(v) => updateZone(index, { height: v })}
-                          min={1}
-                          max={99999}
-                        />
-                      </label>
-                      <AdvDropdown
-                        hoverWheel={false}
-                        value={zone.action}
-                        options={ACTION_OPTIONS}
-                        onChange={(v) =>
-                          updateZone(index, {
-                            action: v as "stop" | "pause" | "start",
-                          })
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="adv-zone-draw-btn"
-                        onClick={() =>
-                          void (drawingIndex === index
-                            ? cancelDraw()
-                            : startDraw(index))
-                        }
-                      >
-                        {drawingIndex === index ? "Cancel" : "Edit"}
-                      </button>
-                      <button
-                        type="button"
-                        className="adv-click-points-delete"
-                        onClick={() => removeZone(index)}
-                        aria-label="Delete zone"
-                        title="Delete zone"
-                      >
+                  zones.map((zone, index) => {
+                    const line = zoneToLine(zone);
+                    const preview = linePreviewPoints(zone);
+                    return (
+                      <div key={zone.id} className="adv-zone-row">
+                        <span className="adv-zone-index">{index + 1}</span>
+                        <label className="adv-numbox-sm adv-zone-coord">
+                          <span className="adv-unit">X1</span>
+                          <NumInput
+                            hoverWheel={false}
+                            value={line.x1}
+                            onChange={(v) => updateEndpoint(index, "x1", v)}
+                            min={STOP_ZONE_COORD_MIN}
+                            max={STOP_ZONE_COORD_MAX}
+                          />
+                        </label>
+                        <label className="adv-numbox-sm adv-zone-coord">
+                          <span className="adv-unit">Y1</span>
+                          <NumInput
+                            hoverWheel={false}
+                            value={line.y1}
+                            onChange={(v) => updateEndpoint(index, "y1", v)}
+                            min={STOP_ZONE_COORD_MIN}
+                            max={STOP_ZONE_COORD_MAX}
+                          />
+                        </label>
+                        <label className="adv-numbox-sm adv-zone-coord">
+                          <span className="adv-unit">X2</span>
+                          <NumInput
+                            hoverWheel={false}
+                            value={line.x2}
+                            onChange={(v) => updateEndpoint(index, "x2", v)}
+                            min={STOP_ZONE_COORD_MIN}
+                            max={STOP_ZONE_COORD_MAX}
+                          />
+                        </label>
+                        <label className="adv-numbox-sm adv-zone-coord">
+                          <span className="adv-unit">Y2</span>
+                          <NumInput
+                            hoverWheel={false}
+                            value={line.y2}
+                            onChange={(v) => updateEndpoint(index, "y2", v)}
+                            min={STOP_ZONE_COORD_MIN}
+                            max={STOP_ZONE_COORD_MAX}
+                          />
+                        </label>
                         <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 12 12"
-                          fill="none"
-                          xmlns="http://www.w3.org/2000/svg"
+                          className={`adv-zone-line adv-zone-line--${zone.action}`}
+                          viewBox="0 0 44 20"
+                          preserveAspectRatio="none"
                           aria-hidden="true"
                         >
-                          <path
-                            d="M2.5 3.5H9.5M4.25 3.5V2.75C4.25 2.34 4.59 2 5 2H7C7.41 2 7.75 2.34 7.75 2.75V3.5M8.75 3.5V9C8.75 9.55 8.3 10 7.75 10H4.25C3.7 10 3.25 9.55 3.25 9V3.5M5 5.25V8.25M7 5.25V8.25"
-                            stroke="currentColor"
-                            strokeWidth="1.1"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
+                          <line
+                            x1={preview.x1}
+                            y1={preview.y1}
+                            x2={preview.x2}
+                            y2={preview.y2}
                           />
+                          <circle cx={preview.x1} cy={preview.y1} r="1.6" />
+                          <circle cx={preview.x2} cy={preview.y2} r="1.6" />
                         </svg>
-                      </button>
-                    </div>
-                  ))
+                        <AdvDropdown
+                          hoverWheel={false}
+                          value={zone.action}
+                          options={ACTION_OPTIONS}
+                          onChange={(v) =>
+                            updateZone(index, {
+                              action: v as "stop" | "pause" | "start",
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="adv-zone-draw-btn"
+                          onClick={() =>
+                            void (drawingIndex === index
+                              ? cancelDraw()
+                              : startDraw(index))
+                          }
+                        >
+                          {drawingIndex === index ? "Cancel" : "Edit"}
+                        </button>
+                        <button
+                          type="button"
+                          className="adv-click-points-delete"
+                          onClick={() => removeZone(index)}
+                          aria-label="Delete zone"
+                          title="Delete zone"
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 12 12"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M2.5 3.5H9.5M4.25 3.5V2.75C4.25 2.34 4.59 2 5 2H7C7.41 2 7.75 2.34 7.75 2.75V3.5M8.75 3.5V9C8.75 9.55 8.3 10 7.75 10H4.25C3.7 10 3.25 9.55 3.25 9V3.5M5 5.25V8.25M7 5.25V8.25"
+                              stroke="currentColor"
+                              strokeWidth="1.1"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        </button>
+                      </div>
+                    );
+                  })
                 )}
               </div>
               {showBottomFade ? (

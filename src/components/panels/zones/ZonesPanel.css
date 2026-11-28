@@ -243,6 +243,96 @@
   text-overflow: clip;
 }
 
+.adv-zone-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.adv-zone-docs-btn {
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-family-base);
+  font-size: 0.65rem;
+  font-weight: var(--font-weight-hv);
+  color: var(--text-muted);
+  background: transparent;
+  border: 0.0625rem solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.adv-zone-docs-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent-ring);
+}
+
+.adv-stop-zone-docs {
+  flex: 0 0 auto;
+  max-height: 9rem;
+  overflow-y: auto;
+  padding: 0.5rem 0.625rem;
+  margin-bottom: 0.5rem;
+  border: 0.0625rem solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-family: var(--font-family-base);
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.adv-stop-zone-docs strong {
+  display: block;
+  margin-bottom: 0.25rem;
+  color: var(--text-primary);
+  font-size: 0.75rem;
+}
+
+.adv-stop-zone-docs ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.adv-stop-zone-docs li + li {
+  margin-top: 0.25rem;
+}
+
+.adv-stop-zone-docs li strong {
+  display: inline;
+  color: var(--text-muted);
+  font-size: inherit;
+}
+
+.adv-zone-line {
+  grid-column: 6;
+  width: 100%;
+  height: 1.25rem;
+  overflow: visible;
+}
+
+.adv-zone-line line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.adv-zone-line circle {
+  fill: currentColor;
+}
+
+.adv-zone-line--stop {
+  color: #ffc400;
+}
+
+.adv-zone-line--pause {
+  color: #00b4ff;
+}
+
+.adv-zone-line--start {
+  color: #22c55e;
+}
+
 .adv-zone-row .adv-zone-draw-btn {
   grid-column: 8;
   width: 100%;
