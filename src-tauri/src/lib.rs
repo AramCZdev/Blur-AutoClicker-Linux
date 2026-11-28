@@ -266,6 +266,18 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
         });
     }
 
+    // WebKitGTK can come back from minimize/focus changes with an unfocused,
+    // unpainted webview. Reassert GTK focus and queue a redraw on every focus.
+    #[cfg(target_os = "linux")]
+    {
+        let handle = app.handle().clone();
+        window.on_window_event(move |event| {
+            if matches!(event, tauri::WindowEvent::Focused(true)) {
+                crate::linux_repaint::focus_main_webview(&handle);
+            }
+        });
+    }
+
     Ok(())
 }
 
@@ -422,6 +434,8 @@ fn show_main_window(app: &AppHandle) {
     }
     crate::icon::set_app_icons(app);
     let _ = window.set_focus();
+    #[cfg(target_os = "linux")]
+    crate::linux_repaint::focus_main_webview(app);
 }
 
 fn setup_tray(app: &AppHandle) -> Result<(), tauri::Error> {
@@ -719,8 +733,16 @@ pub fn run() {
     // the webview blank. Default to software rendering on Linux while still
     // allowing users to override it explicitly.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+        // The accelerated compositor is what leaves stale/blank surfaces after
+        // hide/show and app switches on some X11 drivers. The UI is simple, so
+        // losing acceleration is preferable to an unusable window.
+        if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        }
     }
 
     crate::startup::mark_start();

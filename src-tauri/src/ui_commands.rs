@@ -137,6 +137,8 @@ pub fn focus_main_window(app: AppHandle) -> AppResult<()> {
         let _ = window.set_focus();
         #[cfg(target_os = "windows")]
         crate::force_foreground(&window);
+        #[cfg(target_os = "linux")]
+        crate::linux_repaint::focus_main_webview(&app);
     }
     Ok(())
 }
