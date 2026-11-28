@@ -138,7 +138,7 @@ pub fn focus_main_window(app: AppHandle) -> AppResult<()> {
         #[cfg(target_os = "windows")]
         crate::force_foreground(&window);
         #[cfg(target_os = "linux")]
-        crate::linux_repaint::focus_main_webview(&app);
+        crate::linux_repaint::restore_main_webview(&app);
     }
     Ok(())
 }

@@ -435,7 +435,7 @@ fn show_main_window(app: &AppHandle) {
     crate::icon::set_app_icons(app);
     let _ = window.set_focus();
     #[cfg(target_os = "linux")]
-    crate::linux_repaint::focus_main_webview(app);
+    crate::linux_repaint::restore_main_webview(app);
 }
 
 fn setup_tray(app: &AppHandle) -> Result<(), tauri::Error> {
@@ -795,6 +795,8 @@ pub fn run() {
             }
 
             crate::webview_guard::spawn_window_guard();
+            #[cfg(target_os = "linux")]
+            crate::linux_repaint::spawn_recovery_watchdog(&handle);
             if let Err(e) = create_main_window(app) {
                 log::error!("[Window] Failed to create main window: {e}");
                 use crate::webview_guard::{
