@@ -7,7 +7,6 @@
 //! reloading the page is the only reliable recovery.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Manager};
@@ -81,30 +80,4 @@ fn refresh_main_webview(app: &AppHandle, grab_focus: bool) {
             webview.grab_focus();
         }
     });
-}
-
-/// If the renderer stops long enough to miss several 5-second heartbeats while
-/// the window is visible, reload the page to bring the interface back.
-pub fn spawn_recovery_watchdog(app: &AppHandle) {
-    let app = app.clone();
-    thread::Builder::new()
-        .name("webkit-recovery".into())
-        .spawn(move || loop {
-            thread::sleep(Duration::from_secs(2));
-
-            let Some(window) = app.get_webview_window("main") else {
-                continue;
-            };
-            if !window.is_visible().unwrap_or(false) {
-                continue;
-            }
-            if !crate::webview_guard::frontend_is_ready() {
-                continue;
-            }
-            if crate::webview_guard::heartbeat_stale_for(Duration::from_secs(12)) {
-                log::warn!("[LinuxRepaint] Frontend heartbeat stale; reloading webview");
-                reload_main_webview(&app);
-            }
-        })
-        .ok();
 }

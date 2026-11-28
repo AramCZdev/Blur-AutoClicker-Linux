@@ -209,15 +209,6 @@ pub fn frontend_is_ready() -> bool {
     FRONTEND_READY.load(Ordering::SeqCst)
 }
 
-/// True when the frontend has stopped sending its periodic heartbeat. Used by
-/// the Linux WebKitGTK recovery watchdog to detect a wedged renderer.
-pub fn heartbeat_stale_for(max_age: Duration) -> bool {
-    match last_heartbeat() {
-        Some(at) => at.elapsed() > max_age,
-        None => false,
-    }
-}
-
 fn interface_is_stale(window_visible: bool, window_hung: bool, last: Option<Instant>) -> bool {
     if !window_visible || window_hung {
         return false;

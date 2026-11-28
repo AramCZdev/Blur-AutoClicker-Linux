@@ -795,8 +795,6 @@ pub fn run() {
             }
 
             crate::webview_guard::spawn_window_guard();
-            #[cfg(target_os = "linux")]
-            crate::linux_repaint::spawn_recovery_watchdog(&handle);
             if let Err(e) = create_main_window(app) {
                 log::error!("[Window] Failed to create main window: {e}");
                 use crate::webview_guard::{
