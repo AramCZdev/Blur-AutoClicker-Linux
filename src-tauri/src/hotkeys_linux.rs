@@ -135,6 +135,11 @@ fn token_keysym(token: &str) -> Option<u32> {
     })
 }
 
+pub(crate) fn keycode_for_keysym(keysym: u32) -> Option<Keycode> {
+    let server = crate::x11::get()?;
+    keyboard_codes(&server.connection)?.get(&keysym).copied()
+}
+
 fn keyboard_codes(conn: &RustConnection) -> Option<HashMap<u32, Keycode>> {
     let setup = conn.setup();
     let first = setup.min_keycode;

@@ -1,12 +1,19 @@
-use std::sync::{mpsc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
+
+#[cfg(target_os = "windows")]
+use std::sync::mpsc;
+#[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::{GetLastError, LPARAM, LRESULT, WPARAM};
+#[cfg(target_os = "windows")]
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+#[cfg(target_os = "windows")]
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_CONTROL, VK_ESCAPE, VK_SHIFT,
 };
+#[cfg(target_os = "windows")]
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
     UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, WH_KEYBOARD_LL,
@@ -16,11 +23,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::engine::mouse::{current_virtual_screen_rect, VirtualScreenRect};
 use crate::error::poisoned_inner;
+#[cfg(target_os = "windows")]
 use crate::error::AppError;
 use crate::error::AppResult;
 use crate::ClickerState;
 
 const CURSOR_EMIT_INTERVAL: Duration = Duration::from_millis(16);
+#[cfg(target_os = "windows")]
 const HOOK_THREAD_EXIT_TIMEOUT: Duration = Duration::from_millis(250);
 
 #[derive(Clone, serde::Serialize)]
@@ -57,20 +66,28 @@ struct PickerRuntime {
     active: bool,
     starting: bool,
     generation: u64,
+    #[cfg(target_os = "windows")]
     hook_generation: u64,
+    #[cfg(target_os = "windows")]
     mouse_hook: HHOOK,
+    #[cfg(target_os = "windows")]
     keyboard_hook: HHOOK,
+    #[cfg(target_os = "windows")]
     thread_id: u32,
+    #[cfg(target_os = "windows")]
     hook_thread_exit: Option<mpsc::Receiver<()>>,
     app: Option<AppHandle>,
     last_cursor_emit: Option<Instant>,
+    #[cfg(target_os = "windows")]
     stop_after_right_up: bool,
 }
 
 struct CancelRequest {
     app: Option<AppHandle>,
+    #[cfg(target_os = "windows")]
     thread_id: u32,
     generation: u64,
+    #[cfg(target_os = "windows")]
     hook_thread_exit: Option<mpsc::Receiver<()>>,
 }
 
@@ -82,7 +99,10 @@ impl PickerRuntime {
         self.starting = true;
         self.active = true;
         self.last_cursor_emit = None;
-        self.stop_after_right_up = false;
+        #[cfg(target_os = "windows")]
+        {
+            self.stop_after_right_up = false;
+        }
         self.generation = self.generation.wrapping_add(1);
         Some(self.generation)
     }
@@ -97,16 +117,22 @@ impl PickerRuntime {
         self.starting = false;
         self.app = None;
         self.last_cursor_emit = None;
-        self.stop_after_right_up = false;
+        #[cfg(target_os = "windows")]
+        {
+            self.stop_after_right_up = false;
+        }
         self.generation = self.generation.wrapping_add(1);
         CancelRequest {
             app,
+            #[cfg(target_os = "windows")]
             thread_id: self.thread_id,
             generation: self.generation,
+            #[cfg(target_os = "windows")]
             hook_thread_exit: self.hook_thread_exit.take(),
         }
     }
 
+    #[cfg(target_os = "windows")]
     fn has_live_hook_thread(&self) -> bool {
         self.thread_id != 0 || !self.mouse_hook.is_null() || !self.keyboard_hook.is_null()
     }
@@ -140,20 +166,21 @@ impl Drop for PickStartGuard {
         if !self.armed {
             return;
         }
-        if let Some(app) = stop_click_point_pick(None, true) {
-            let _ = crate::overlay::hide_overlay(app);
-        }
+        stop_and_hide_click_point_pick();
     }
 }
 
+#[cfg(target_os = "windows")]
 struct HookThreadExitGuard(mpsc::Sender<()>);
 
+#[cfg(target_os = "windows")]
 impl Drop for HookThreadExitGuard {
     fn drop(&mut self) {
         let _ = self.0.send(());
     }
 }
 
+#[cfg(target_os = "windows")]
 fn create_thread_message_queue() {
     unsafe {
         let mut msg = std::mem::zeroed::<MSG>();
@@ -161,6 +188,7 @@ fn create_thread_message_queue() {
     }
 }
 
+#[cfg(target_os = "windows")]
 fn clear_hook_thread(thread_id: u32) {
     let mut runtime = picker().lock().unwrap_or_else(poisoned_inner);
     if runtime.thread_id == thread_id {
@@ -168,6 +196,7 @@ fn clear_hook_thread(thread_id: u32) {
     }
 }
 
+#[cfg(target_os = "windows")]
 fn hook_thread_is_current(generation: u64) -> bool {
     picker()
         .lock()
@@ -175,6 +204,7 @@ fn hook_thread_is_current(generation: u64) -> bool {
         .is_current(generation)
 }
 
+#[cfg(target_os = "windows")]
 fn retire_stale_hook() -> bool {
     let stale = {
         let runtime = picker().lock().unwrap_or_else(poisoned_inner);
@@ -188,17 +218,28 @@ fn retire_stale_hook() -> bool {
     stale
 }
 
-fn classify_mouse_message(message: u32, shift_down: bool, ctrl_down: bool) -> MouseHookDecision {
-    match message {
-        WM_RBUTTONDOWN if ctrl_down => MouseHookDecision::Delete,
-        WM_RBUTTONDOWN => MouseHookDecision::Pick {
+/// Shared by the Win32 hook classifier and the overlay-driven Linux picker.
+/// Ctrl wins over Shift, matching the original desktop behaviour.
+fn classify_pointer_action(button: u16, shift_down: bool, ctrl_down: bool) -> MouseHookDecision {
+    match button {
+        2 if ctrl_down => MouseHookDecision::Delete,
+        2 => MouseHookDecision::Pick {
             continue_picking: shift_down,
         },
+        _ => MouseHookDecision::Pass,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn classify_mouse_message(message: u32, shift_down: bool, ctrl_down: bool) -> MouseHookDecision {
+    match message {
+        WM_RBUTTONDOWN => classify_pointer_action(2, shift_down, ctrl_down),
         WM_RBUTTONUP | WM_RBUTTONDBLCLK => MouseHookDecision::Swallow,
         _ => MouseHookDecision::Pass,
     }
 }
 
+#[cfg(target_os = "windows")]
 fn classify_keyboard_message(message: u32, virtual_key: u32) -> KeyboardHookDecision {
     match (message, virtual_key) {
         (WM_KEYDOWN | WM_SYSKEYDOWN, key) if key == VK_ESCAPE as u32 => {
@@ -208,6 +249,7 @@ fn classify_keyboard_message(message: u32, virtual_key: u32) -> KeyboardHookDeci
     }
 }
 
+#[cfg(target_os = "windows")]
 pub fn start_click_point_pick_inner(app: AppHandle) -> AppResult<()> {
     crate::custom_stop_zone_picker::cancel_custom_stop_zone_pick_inner(&app);
 
@@ -334,11 +376,47 @@ pub fn start_click_point_pick_inner(app: AppHandle) -> AppResult<()> {
     }
 }
 
-fn cancel_click_point_pick_from_hook() {
+/// On Linux the overlay is made interactive during picking and reports pointer
+/// actions back through Tauri commands. The payloads remain identical to the
+/// Win32 hook path so the frontend and failsafe state do not need to change.
+#[cfg(not(target_os = "windows"))]
+pub fn start_click_point_pick_inner(app: AppHandle) -> AppResult<()> {
+    crate::custom_stop_zone_picker::cancel_custom_stop_zone_pick_inner(&app);
+
+    let claimed = {
+        let mut runtime = picker().lock().unwrap_or_else(poisoned_inner);
+        let claimed = runtime.claim_start();
+        if claimed.is_some() {
+            runtime.app = Some(app.clone());
+            runtime.starting = false;
+        }
+        claimed
+    };
+    if claimed.is_none() {
+        crate::overlay::show_click_point_pick_overlay(&app)?;
+        return Ok(());
+    }
+
+    app.state::<ClickerState>()
+        .click_point_pick_active
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let guard = PickStartGuard::arm();
+    crate::overlay::show_click_point_pick_overlay(&app)?;
+    guard.disarm();
+    Ok(())
+}
+
+fn stop_and_hide_click_point_pick() {
     let app = stop_click_point_pick(None, true);
     if let Some(app) = app {
         let _ = crate::overlay::hide_overlay(app);
     }
+}
+
+#[cfg(target_os = "windows")]
+fn cancel_click_point_pick_from_hook() {
+    stop_and_hide_click_point_pick();
 }
 
 pub fn cancel_click_point_pick_inner(app: &AppHandle) {
@@ -365,36 +443,41 @@ fn stop_click_point_pick(
         }
     }
 
-    let on_hook_thread =
-        cancel.thread_id != 0 && unsafe { GetCurrentThreadId() } == cancel.thread_id;
-    let mut hook_thread_stopped = cancel.thread_id == 0;
-    if cancel.thread_id != 0 {
-        unsafe {
-            PostThreadMessageW(cancel.thread_id, WM_QUIT, 0, 0);
-        }
-        if !on_hook_thread {
-            if let Some(exit) = cancel.hook_thread_exit {
-                hook_thread_stopped = exit.recv_timeout(HOOK_THREAD_EXIT_TIMEOUT).is_ok();
-                if !hook_thread_stopped {
-                    log::warn!(
-                        "[picker] click point hook thread still running {} ms after WM_QUIT; it exits on its next generation check",
-                        HOOK_THREAD_EXIT_TIMEOUT.as_millis()
-                    );
+    #[cfg(target_os = "windows")]
+    {
+        let on_hook_thread =
+            cancel.thread_id != 0 && unsafe { GetCurrentThreadId() } == cancel.thread_id;
+        let mut hook_thread_stopped = cancel.thread_id == 0;
+        if cancel.thread_id != 0 {
+            unsafe {
+                PostThreadMessageW(cancel.thread_id, WM_QUIT, 0, 0);
+            }
+            if !on_hook_thread {
+                if let Some(exit) = cancel.hook_thread_exit {
+                    hook_thread_stopped = exit.recv_timeout(HOOK_THREAD_EXIT_TIMEOUT).is_ok();
+                    if !hook_thread_stopped {
+                        log::warn!(
+                            "[picker] click point hook thread still running {} ms after WM_QUIT; it exits on its next generation check",
+                            HOOK_THREAD_EXIT_TIMEOUT.as_millis()
+                        );
+                    }
                 }
             }
         }
-    }
 
-    if !on_hook_thread && hook_thread_stopped {
-        let runtime = picker().lock().unwrap_or_else(poisoned_inner);
-        debug_assert!(
-            runtime.generation != cancel.generation || !runtime.has_live_hook_thread(),
-            "click point picker cancel left a live hook thread"
-        );
+        if !on_hook_thread && hook_thread_stopped {
+            let runtime = picker().lock().unwrap_or_else(poisoned_inner);
+            debug_assert!(
+                runtime.generation != cancel.generation || !runtime.has_live_hook_thread(),
+                "click point picker cancel left a live hook thread"
+            );
+        }
     }
 
     cancel.app
 }
+
+#[cfg(target_os = "windows")]
 unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code < 0 || retire_stale_hook() {
         return CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam);
@@ -447,6 +530,8 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
         }
     }
 }
+
+#[cfg(target_os = "windows")]
 unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code < 0 || retire_stale_hook() {
         return CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam);
@@ -538,14 +623,48 @@ fn emit_delete_request(x: i32, y: i32) {
     }
 }
 
+/// Called by the interactive overlay on Linux. Coordinates are already global
+/// physical pixels, matching the Win32 hook payloads.
+#[tauri::command]
+pub fn report_click_point_pick(x: i32, y: i32, continue_picking: bool) {
+    if !cfg!(target_os = "windows") {
+        emit_pick(x, y, continue_picking);
+    }
+}
+
+#[tauri::command]
+pub fn report_click_point_delete(x: i32, y: i32) {
+    if !cfg!(target_os = "windows") {
+        emit_delete_request(x, y);
+    }
+}
+
+#[tauri::command]
+pub fn finish_click_point_pick() {
+    if !cfg!(target_os = "windows") {
+        stop_and_hide_click_point_pick();
+    }
+}
+
+#[tauri::command]
+pub fn cancel_click_point_pick_from_overlay() {
+    if !cfg!(target_os = "windows") {
+        stop_and_hide_click_point_pick();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        classify_keyboard_message, classify_mouse_message, picker, KeyboardHookDecision,
-        MouseHookDecision, PickStartGuard, PickerRuntime,
+        classify_pointer_action, picker, MouseHookDecision, PickStartGuard, PickerRuntime,
     };
     use crate::error::poisoned_inner;
+
+    #[cfg(target_os = "windows")]
+    use super::{classify_keyboard_message, classify_mouse_message, KeyboardHookDecision};
+    #[cfg(target_os = "windows")]
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_SPACE};
+    #[cfg(target_os = "windows")]
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
     };
@@ -553,7 +672,7 @@ mod tests {
     #[test]
     fn right_button_down_picks_and_exits_without_shift() {
         assert_eq!(
-            classify_mouse_message(WM_RBUTTONDOWN, false, false),
+            classify_pointer_action(2, false, false),
             MouseHookDecision::Pick {
                 continue_picking: false
             }
@@ -563,13 +682,38 @@ mod tests {
     #[test]
     fn shift_right_button_down_keeps_pick_mode_active() {
         assert_eq!(
-            classify_mouse_message(WM_RBUTTONDOWN, true, false),
+            classify_pointer_action(2, true, false),
             MouseHookDecision::Pick {
                 continue_picking: true
             }
         );
     }
 
+    #[test]
+    fn ctrl_right_button_down_deletes_point() {
+        assert_eq!(
+            classify_pointer_action(2, false, true),
+            MouseHookDecision::Delete
+        );
+    }
+
+    #[test]
+    fn ctrl_wins_over_shift_for_right_button_down() {
+        assert_eq!(
+            classify_pointer_action(2, true, true),
+            MouseHookDecision::Delete
+        );
+    }
+
+    #[test]
+    fn non_right_clicks_pass_through() {
+        assert_eq!(
+            classify_pointer_action(1, false, false),
+            MouseHookDecision::Pass
+        );
+    }
+
+    #[cfg(target_os = "windows")]
     #[test]
     fn right_button_up_is_swallowed() {
         assert_eq!(
@@ -578,30 +722,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn non_right_clicks_pass_through() {
-        assert_eq!(
-            classify_mouse_message(WM_LBUTTONDOWN, false, false),
-            MouseHookDecision::Pass
-        );
-    }
-
-    #[test]
-    fn ctrl_right_button_down_deletes_point() {
-        assert_eq!(
-            classify_mouse_message(WM_RBUTTONDOWN, false, true),
-            MouseHookDecision::Delete
-        );
-    }
-
-    #[test]
-    fn ctrl_wins_over_shift_for_right_button_down() {
-        assert_eq!(
-            classify_mouse_message(WM_RBUTTONDOWN, true, true),
-            MouseHookDecision::Delete
-        );
-    }
-
+    #[cfg(target_os = "windows")]
     #[test]
     fn escape_key_down_cancels_picker() {
         assert_eq!(
@@ -610,6 +731,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "windows")]
     #[test]
     fn escape_sys_key_down_cancels_picker() {
         assert_eq!(
@@ -618,6 +740,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "windows")]
     #[test]
     fn escape_key_up_passes_through() {
         assert_eq!(
@@ -626,6 +749,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "windows")]
     #[test]
     fn other_keys_pass_through() {
         assert_eq!(
@@ -669,14 +793,17 @@ mod tests {
     }
 
     #[test]
-    fn cancel_before_install_leaves_no_hooks() {
+    fn cancel_before_install_ends_the_current_generation() {
         let mut runtime = PickerRuntime::default();
         let generation = runtime.claim_start().expect("first start claims");
         let cancel = runtime.begin_cancel(None);
 
-        assert_eq!(cancel.thread_id, 0);
         assert_eq!(cancel.generation, runtime.generation);
-        assert!(!runtime.has_live_hook_thread());
+        #[cfg(target_os = "windows")]
+        {
+            assert_eq!(cancel.thread_id, 0);
+            assert!(!runtime.has_live_hook_thread());
+        }
         assert!(!runtime.active);
         assert!(!runtime.starting);
         assert!(!runtime.is_current(generation));
@@ -687,11 +814,15 @@ mod tests {
         let mut runtime = PickerRuntime::default();
         let generation = runtime.claim_start().expect("first start claims");
         runtime.starting = false;
-        runtime.hook_generation = generation;
-        runtime.thread_id = 4242;
+        #[cfg(target_os = "windows")]
+        {
+            runtime.hook_generation = generation;
+            runtime.thread_id = 4242;
+        }
 
         runtime.begin_cancel(None);
 
+        #[cfg(target_os = "windows")]
         assert_ne!(runtime.hook_generation, runtime.generation);
         assert!(!runtime.is_current(generation));
     }

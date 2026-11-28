@@ -164,6 +164,9 @@
         const pickPrompt = document.getElementById('pick-prompt');
         const stopZonePrompt = document.getElementById('stop-zone-prompt');
         let pickModeActive = false;
+        let pickOriginX = 0;
+        let pickOriginY = 0;
+        let pickContinueOnRelease = false;
         let stopZonePickModeActive = false;
         let zoneFadeAnim = null;
         let hasFadedIn = false;
@@ -196,7 +199,10 @@
                     }),
 
                     tauriEvent.listen('click-pick-mode', (event) => {
-                        setPickMode(Boolean(event.payload && event.payload.active));
+                        const payload = event.payload || {};
+                        if (Number.isFinite(payload.originX)) pickOriginX = payload.originX;
+                        if (Number.isFinite(payload.originY)) pickOriginY = payload.originY;
+                        setPickMode(Boolean(payload.active));
                     }),
 
                     tauriEvent.listen('click-pick-cursor', (event) => {
@@ -455,6 +461,8 @@
             pickPrompt.classList.toggle('active', active);
             if (active) {
                 clickPointsLayer.classList.remove('fade-out');
+            } else {
+                pickContinueOnRelease = false;
             }
         }
 
@@ -488,6 +496,72 @@
             prompt.style.left = Math.min(Math.max(8, x), maxX) + 'px';
             prompt.style.top = Math.min(Math.max(8, y), maxY) + 'px';
         }
+
+        function invokePicker(command, args = {}) {
+            const core = window.__TAURI__ && window.__TAURI__.core;
+            if (!core || typeof core.invoke !== 'function') return;
+            core.invoke(command, args).catch((error) => {
+                console.warn(`[Overlay] ${command} failed`, error);
+            });
+        }
+
+        function overlayToGlobal(event) {
+            const scale = window.devicePixelRatio || 1;
+            return {
+                x: Math.round(event.clientX * scale + pickOriginX),
+                y: Math.round(event.clientY * scale + pickOriginY)
+            };
+        }
+
+        document.addEventListener('contextmenu', (event) => {
+            if (pickModeActive) event.preventDefault();
+        }, true);
+
+        document.addEventListener('mousedown', (event) => {
+            if (!pickModeActive || event.button !== 2) return;
+            event.preventDefault();
+
+            const point = overlayToGlobal(event);
+            if (event.ctrlKey) {
+                pickContinueOnRelease = false;
+                invokePicker('report_click_point_delete', point);
+                return;
+            }
+
+            const continuePicking = Boolean(event.shiftKey);
+            pickContinueOnRelease = continuePicking;
+            invokePicker('report_click_point_pick', {
+                x: point.x,
+                y: point.y,
+                continue_picking: continuePicking
+            });
+            if (!continuePicking) {
+                // Mouse-up can land outside the overlay window; finish shortly
+                // after the pick so the state cannot get stuck active.
+                setTimeout(() => invokePicker('finish_click_point_pick'), 80);
+            }
+        }, true);
+
+        document.addEventListener('mouseup', (event) => {
+            if (!pickModeActive || event.button !== 2) return;
+            event.preventDefault();
+            const shouldContinue = pickContinueOnRelease;
+            pickContinueOnRelease = false;
+            if (shouldContinue || event.ctrlKey) return;
+            invokePicker('finish_click_point_pick');
+        }, true);
+
+        document.addEventListener('mousemove', (event) => {
+            if (!pickModeActive) return;
+            const scale = window.devicePixelRatio || 1;
+            updateFloatingPrompt(pickPrompt, event.clientX * scale, event.clientY * scale);
+        }, true);
+
+        document.addEventListener('keydown', (event) => {
+            if (!pickModeActive || event.key !== 'Escape') return;
+            event.preventDefault();
+            invokePicker('cancel_click_point_pick_from_overlay');
+        }, true);
 
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', setupTauriListener);

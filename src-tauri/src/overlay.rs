@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Listener, Manager};
+#[cfg(not(target_os = "windows"))]
+use tauri::{PhysicalPosition, PhysicalSize};
 
 static LAST_ZONE_SHOW: Mutex<Option<Instant>> = Mutex::new(None);
 static CLICK_POINT_PICK_OVERLAY_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -147,6 +149,18 @@ fn resend_cached_payloads(app: &AppHandle) {
     if let Some(payload) = cached_payload_json(&LAST_CLICK_POINTS_PAYLOAD) {
         let _ = window.emit("click-points-data", payload);
     }
+    if CLICK_POINT_PICK_OVERLAY_ACTIVE.load(Ordering::SeqCst) {
+        let origin =
+            current_virtual_screen_rect().unwrap_or_else(|| VirtualScreenRect::new(0, 0, 1, 1));
+        let _ = window.emit(
+            "click-pick-mode",
+            serde_json::json!({
+                "active": true,
+                "originX": origin.left,
+                "originY": origin.top,
+            }),
+        );
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -234,6 +248,15 @@ pub fn show_overlay(app: &AppHandle) -> AppResult<()> {
         .ok_or_else(|| AppError::State("Virtual screen bounds not available".into()))?;
 
     #[cfg(target_os = "windows")]
+    {
+        sync_overlay_bounds(&window)?;
+        let visible = window.is_visible().unwrap_or(false);
+        if !visible {
+            show_overlay_window(&window)?;
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
     {
         sync_overlay_bounds(&window)?;
         let visible = window.is_visible().unwrap_or(false);
@@ -350,6 +373,14 @@ pub fn show_click_points_overlay(app: &AppHandle) -> AppResult<()> {
         }
     }
 
+    #[cfg(not(target_os = "windows"))]
+    {
+        sync_overlay_bounds(&window)?;
+        if !points.is_empty() {
+            show_overlay_window(&window)?;
+        }
+    }
+
     emit_click_points(&window, bounds, &points, false);
     if points.is_empty() && !CLICK_POINT_PICK_OVERLAY_ACTIVE.load(Ordering::SeqCst) {
         *LAST_ZONE_SHOW.lock().unwrap_or_else(poisoned_inner) = None;
@@ -368,6 +399,12 @@ pub fn show_click_point_pick_overlay(app: &AppHandle) -> AppResult<()> {
         .ok_or_else(|| AppError::State("Virtual screen bounds not available".into()))?;
 
     #[cfg(target_os = "windows")]
+    {
+        sync_overlay_bounds(&window)?;
+        show_overlay_window(&window)?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
     {
         sync_overlay_bounds(&window)?;
         show_overlay_window(&window)?;
@@ -400,10 +437,21 @@ pub fn show_click_point_pick_overlay(app: &AppHandle) -> AppResult<()> {
 pub fn set_click_point_pick_mode(app: &AppHandle, active: bool) -> AppResult<()> {
     CLICK_POINT_PICK_OVERLAY_ACTIVE.store(active, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window("overlay") {
+        #[cfg(not(target_os = "windows"))]
+        {
+            // The overlay starts click-through so it does not block the
+            // desktop. While picking, WebKit needs to receive the right-click
+            // itself; tao's Linux input-shape change is safe once realized.
+            let _ = window.set_ignore_cursor_events(!active);
+        }
+        let origin =
+            current_virtual_screen_rect().unwrap_or_else(|| VirtualScreenRect::new(0, 0, 1, 1));
         let _ = window.emit(
             "click-pick-mode",
             serde_json::json!({
                 "active": active,
+                "originX": origin.left,
+                "originY": origin.top,
             }),
         );
     }
@@ -640,5 +688,29 @@ fn show_overlay_window(window: &tauri::WebviewWindow) -> AppResult<()> {
         );
     }
 
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn sync_overlay_bounds(window: &tauri::WebviewWindow) -> AppResult<VirtualScreenRect> {
+    let bounds = current_virtual_screen_rect()
+        .ok_or_else(|| AppError::State("Virtual screen bounds not available".into()))?;
+    window.set_position(PhysicalPosition::new(bounds.left, bounds.top))?;
+    window.set_size(PhysicalSize::new(
+        bounds.width.max(1) as u32,
+        bounds.height.max(1) as u32,
+    ))?;
+    Ok(bounds)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show_overlay_window(window: &tauri::WebviewWindow) -> AppResult<()> {
+    invalidate_overlay_caches();
+    let _ = window.eval(
+        "document.getElementById('zone-layer').innerHTML = ''; \
+         document.getElementById('click-points-layer').innerHTML = '';",
+    );
+    window.show()?;
+    let _ = window.set_ignore_cursor_events(true);
     Ok(())
 }

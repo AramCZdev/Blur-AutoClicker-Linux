@@ -6,7 +6,7 @@
 **Target:** X11 / XLib + XTest, via Tauri 2 + WebKitGTK, for X11 desktops (GNOME, KDE Plasma, XFCE, MATE) under Xorg or XWayland.
 **Non-goal:** native Wayland support (see [§10.1](#101-wayland)).
 
-Status: **implementation in progress.** The first X11 slice now provides a lazy shared XTest connection plus Linux mouse injection, pointer position/movement, root-screen geometry, click batching, and smooth pointer movement in `src-tauri/src/x11/` and `src-tauri/src/engine/mouse_linux.rs`. The Rust workspace now builds and its tests pass on Linux. This is not a complete port: keyboard injection, global hotkeys, process/window integration, pickers, overlay behavior, and runtime validation in a real X11 session remain outstanding.
+Status: **implementation in progress.** The X11 slice now provides a lazy shared XTest connection plus Linux mouse injection, keyboard injection (including CapsLock-aware uppercase handling), pointer position/movement, root-screen geometry, click batching, and smooth pointer movement in `src-tauri/src/x11/`, `src-tauri/src/engine/mouse_linux.rs`, and `src-tauri/src/engine/keyboard.rs`. Global X11 hotkeys and the overlay-driven click-point picker are also wired up. The Rust workspace builds and its tests pass on Linux. This is not a complete port: process/window integration, the stop-zone picker, full multi-monitor overlay coverage, and runtime validation in a real X11 session remain outstanding.
 
 ---
 
@@ -96,8 +96,8 @@ Roughly 55% of the codebase is platform-neutral and must not be touched:
 | **Mouse read** | `engine/mouse.rs:73-78` | `GetCursorPos` | `xproto::QueryPointer` |
 | **Virtual screen** | `engine/mouse.rs:86-89` | `GetSystemMetrics(SM_*VIRTUALSCREEN)` | `xproto::GetGeometry` on root |
 | **Monitors** | `engine/mouse.rs:97-143` | `EnumDisplayMonitors` + `GetMonitorInfoW` | `x11rb::randr::get_monitors` (RandR ≥1.5) |
-| **Keyboard inject** | `engine/keyboard.rs:4-8,17,42,108` | `SendInput`, `KEYBDINPUT`, `KEYEVENTF_SCANCODE`, `MapVirtualKeyW(MAPVK_VK_TO_VSC_EX)` | `xtst::fake_input` `Key`; **no scan codes needed** |
-| **CapsLock** | `engine/keyboard.rs:50` | `GetKeyState(VK_CAPITAL)` | Track via XI2 raw events / `XQueryKeymap` on `Caps_Lock` |
+| **Keyboard inject** | `engine/keyboard.rs` | `SendInput`, `KEYBDINPUT`, `KEYEVENTF_SCANCODE`, `MapVirtualKeyW(MAPVK_VK_TO_VSC_EX)` | **Done** — VK → keysym → keycode, then `x11rb::xtst::fake_input`; no scan codes needed |
+| **CapsLock** | `engine/keyboard.rs` | `GetKeyState(VK_CAPITAL)` | **Done** — `GetKeyboardControl.led_mask` bit 0; `QueryKeymap` only reports held keys |
 | **Process enum** | `engine/process.rs:13-15,205-223,292-319,393-413` | `CreateToolhelp32Snapshot`, `Process32FirstW/NextW` | `/proc/[0-9]*/stat` + `/comm` + `/exe` readlink |
 | **Proc exe path** | `engine/process.rs:31-37,55-67` | `OpenProcess` + `QueryFullProcessImageNameW` | `readlink("/proc/{pid}/exe")` |
 | **Window titles** | `engine/process.rs:231-261` | `EnumWindows`, `GetWindowTextW`, `GetWindowThreadProcessId` | `_NET_CLIENT_LIST_STACKING` on root + `_NET_WM_PID` + `WM_NAME`/`_NET_WM_NAME` |
@@ -105,18 +105,18 @@ Roughly 55% of the codebase is platform-neutral and must not be touched:
 | **Proc icons** | `engine/process.rs:18,75-175` | `ExtractIconExW`, `GetIconInfo`, `CreateDIBSection`, `DrawIconEx` | freedesktop Icon Theme lookup from `/proc/pid/exe` |
 | **Task switcher** | `engine/process.rs:364-389` | `GetClassNameW` + `GetAsyncKeyState(VK_MENU/VK_TAB)` | `XGetClassHint`/`_NET_WM_NAME` on `_NET_ACTIVE_WINDOW` + Alt/Tab keycode state |
 | **`.exe` identity** | `engine/process.rs:190-197,302-304,402` | filename suffix | **Delete the concept** — see [§6.5](#65-process-enumeration) |
-| **Global hotkey hook** | `hotkeys.rs:19-26,369-446,457-464,481-485,636-639` | `SetWindowsHookExW(WH_KEYBOARD_LL/WH_MOUSE_LL)`, `KBDLLHOOKSTRUCT`, `MSLLHOOKSTRUCT`, `PeekMessageW`, `WaitMessage`, `UnhookWindowsHookEx` | XI2 raw events **or** `XQueryKeymap` polling — see [§6.2](#62-global-hotkey-listening) |
+| **Global hotkey hook** | `hotkeys_linux.rs` | `SetWindowsHookExW(WH_KEYBOARD_LL/WH_MOUSE_LL)`, `KBDLLHOOKSTRUCT`, `MSLLHOOKSTRUCT`, `PeekMessageW`, `WaitMessage`, `UnhookWindowsHookEx` | **Done** — X11 passive grabs + `QueryKeymap` in `hotkeys_linux.rs` |
 | **Key-state poll** | `hotkeys.rs:944-946` | `GetAsyncKeyState` | `XQueryKeymap` |
 | **"Cursor over own window"** | `hotkeys.rs:665-681` | `WindowFromPoint`, `GetAncestor(GA_ROOT)`, `GetWindowThreadProcessId`, `GetCurrentProcessId` | `QueryPointer`'s `child` + `XQueryTree` walk + own top-level XID |
 | **Mouse hotkey detect** | `hotkeys.rs:654-663` | `VK_LBUTTON`…`VK_XBUTTON2` | X11 button numbers 1/2/3/8/9 |
-| **Click-point picker** | `click_point_picker.rs:5-14,117-148,364-366` | `SetWindowsHookExW` + `GetMessageW` loop + `PostThreadMessageW(WM_QUIT)` + `VK_ESCAPE/VK_SHIFT/VK_CONTROL` | **Redesign** — route through overlay webview — see [§6.6](#66-pickers-click-point--stop-zone) |
+| **Click-point picker** | `click_point_picker.rs`, `overlay.html` | `SetWindowsHookExW` + `GetMessageW` loop + `PostThreadMessageW(WM_QUIT)` + `VK_ESCAPE/VK_SHIFT/VK_CONTROL` | **Done on Linux** — overlay `mousedown`/`mouseup` events report through Tauri commands; Win32 hooks remain on Windows |
 | **Stop-zone picker** | `custom_stop_zone_picker.rs:5-11,150-240` | same as above | same redesign |
 | **Overlay styles** | `overlay.rs:384-417` | `GetWindowLongW/SetWindowLongW(GWL_STYLE/GWL_EXSTYLE)`, `DwmSetWindowAttribute`, `SWP_FRAMECHANGED` | Tauri APIs + `_NET_WM_WINDOW_TYPE` / `XSetInputHints` |
-| **Overlay bounds** | `overlay.rs:420-438` | `SetWindowPos` | `window.set_position` + `set_size` |
+| **Overlay bounds** | `overlay.rs` | `SetWindowPos` | **Done** — `window.set_position` + `set_size` on Linux |
 | **Overlay topmost** | `overlay.rs:450-458` | `SetWindowPos(HWND_TOPMOST)` | `set_always_on_top` (`_NET_WM_STATE_ABOVE`) |
 | **Overlay hide** | `overlay.rs:363-365` | `ShowWindow(hwnd, 0)` | `window.hide()` (already the non-Windows branch) |
 | **Overlay HWND** | `overlay.rs:372-381` | `RawWindowHandle::Win32` | `RawWindowHandle::Xlib`/`Xcb` → `.xid()` |
-| **Click-through** | `overlay.rs:63` | Tauri's `set_ignore_cursor_events` → XShape | **Already works.** No change |
+| **Click-through** | `overlay.rs` | Tauri's `set_ignore_cursor_events` → XShape | **Done** — enabled after the overlay is realized, disabled while click-point picking |
 | **Taskbar/panel** | `overlay.rs:53` | `skip_taskbar(true)` | **Already works** (`_NET_WM_STATE_SKIP_TASKBAR`) |
 | **Main window NOACTIVATE** | `lib.rs:76-97,409-416,485,520-524` | `WS_EX_NOACTIVATE` get/set | `XSetInputHints(input=False)` — [§6.4](#64-overlay--window-semantics) |
 | **Browser accel keys** | `lib.rs:32-70` | `ICoreWebView2Settings3::SetAreBrowserAcceleratorKeysEnabled(false)` | **No equivalent.** Accept + document |
