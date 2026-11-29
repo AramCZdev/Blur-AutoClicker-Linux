@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { logDiagnostic } from "../../../../diagnostics";
+import {
+  LINUX_ALPHA_ADMIN_DISABLED,
+  LINUX_ALPHA_CLICK_POINTS_DISABLED,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../../../../linuxAlpha";
 import { DEFAULT_MAX_CLICK_SPEED } from "../../../../settingsSchema";
 import type { Settings } from "../../../../store";
 import type { RestartOutcome } from "../../../../restart";
@@ -10,6 +15,7 @@ import {
   RestartAdminDialog,
   RestartStandardDialog,
 } from "../settingsDialogs";
+import LinuxAlphaUnavailable from "../../../LinuxAlphaUnavailable";
 import { SettingsCard } from "./shared";
 
 interface Props {
@@ -256,6 +262,56 @@ export default function BehaviorSection({
     return "Not running as administrator.";
   };
 
+  const clickPointDefaultsCard = (
+    <SettingsCard
+      title="Click Point Defaults"
+      description="Default values for newly picked click points."
+    >
+      <div className="settings-row">
+        <div className="settings-label-group">
+          <span className="settings-label">Default Clicks</span>
+          <span className="settings-sublabel">
+            Clicks each new point starts with.
+          </span>
+        </div>
+        <div className="adv-numbox-sm" style={UNIT_ROW_STYLE}>
+          <span className="adv-unit" style={CLICKS_UNIT_STYLE}>
+            clicks
+          </span>
+          <NumInput
+            hoverWheel={false}
+            value={settings.newClickPointClicks}
+            min={1}
+            max={999999}
+            onChange={handleNewClickPointClicksChange}
+            style={CLICKS_INPUT_STYLE}
+          />
+        </div>
+      </div>
+      <div className="settings-row">
+        <div className="settings-label-group">
+          <span className="settings-label">Default Radius</span>
+          <span className="settings-sublabel">
+            How far new points scatter their clicks, in pixels.
+          </span>
+        </div>
+        <div className="adv-numbox-sm" style={UNIT_ROW_STYLE}>
+          <span className="adv-unit" style={RADIUS_UNIT_STYLE}>
+            r
+          </span>
+          <NumInput
+            hoverWheel={false}
+            value={settings.newClickPointRadius}
+            min={0}
+            max={9999}
+            onChange={handleNewClickPointRadiusChange}
+            style={RADIUS_INPUT_STYLE}
+          />
+        </div>
+      </div>
+    </SettingsCard>
+  );
+
   return (
     <>
       <SettingsCard
@@ -369,76 +425,65 @@ export default function BehaviorSection({
         </div>
       </SettingsCard>
 
-      <SettingsCard
-        title="Click Point Defaults"
-        description="Default values for newly picked click points."
-      >
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Default Clicks</span>
-            <span className="settings-sublabel">
-              Clicks each new point starts with.
-            </span>
-          </div>
-          <div className="adv-numbox-sm" style={UNIT_ROW_STYLE}>
-            <span className="adv-unit" style={CLICKS_UNIT_STYLE}>
-              clicks
-            </span>
-            <NumInput
-              hoverWheel={false}
-              value={settings.newClickPointClicks}
-              min={1}
-              max={999999}
-              onChange={handleNewClickPointClicksChange}
-              style={CLICKS_INPUT_STYLE}
-            />
-          </div>
-        </div>
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Default Radius</span>
-            <span className="settings-sublabel">
-              How far new points scatter their clicks, in pixels.
-            </span>
-          </div>
-          <div className="adv-numbox-sm" style={UNIT_ROW_STYLE}>
-            <span className="adv-unit" style={RADIUS_UNIT_STYLE}>
-              r
-            </span>
-            <NumInput
-              hoverWheel={false}
-              value={settings.newClickPointRadius}
-              min={0}
-              max={9999}
-              onChange={handleNewClickPointRadiusChange}
-              style={RADIUS_INPUT_STYLE}
-            />
-          </div>
-        </div>
-      </SettingsCard>
+      {LINUX_ALPHA_CLICK_POINTS_DISABLED ? (
+        <LinuxAlphaUnavailable
+          reason={LINUX_ALPHA_UNAVAILABLE_TEXT.clickPoints}
+          className="linux-alpha-unavailable--block"
+        >
+          {clickPointDefaultsCard}
+        </LinuxAlphaUnavailable>
+      ) : (
+        clickPointDefaultsCard
+      )}
 
       <SettingsCard
         title="Startup"
         description="How the app starts, and what closing it does."
       >
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Run as Administrator</span>
-            <span className="settings-sublabel">
-              Start as administrator so elevated windows accept clicks.
-            </span>
-            <span className="settings-note">{elevationNote()}</span>
+        {LINUX_ALPHA_ADMIN_DISABLED ? (
+          <LinuxAlphaUnavailable
+            reason={LINUX_ALPHA_UNAVAILABLE_TEXT.admin}
+            className="linux-alpha-unavailable--block"
+          >
+            <div className="settings-row">
+              <div className="settings-label-group">
+                <span className="settings-label">Run as Administrator</span>
+                <span className="settings-sublabel">
+                  Start as administrator so elevated windows accept clicks.
+                </span>
+                <span className="settings-note">{elevationNote()}</span>
+              </div>
+              <div className="settings-toggle-wrapper">
+                <button
+                  className={`settings-toggle ${settings.alwaysRunAsAdmin ? "on" : "off"}`}
+                  disabled
+                  onClick={handleAlwaysRunAsAdminToggle}
+                >
+                  <span className="settings-toggle-knob" />
+                </button>
+              </div>
+            </div>
+          </LinuxAlphaUnavailable>
+        ) : (
+          <div className="settings-row">
+            <div className="settings-label-group">
+              <span className="settings-label">Run as Administrator</span>
+              <span className="settings-sublabel">
+                Start as administrator so elevated windows accept clicks.
+              </span>
+              <span className="settings-note">{elevationNote()}</span>
+            </div>
+            <div className="settings-toggle-wrapper">
+              <button
+                className={`settings-toggle ${settings.alwaysRunAsAdmin ? "on" : "off"}`}
+                disabled={elevation === null && !elevationFailed}
+                onClick={handleAlwaysRunAsAdminToggle}
+              >
+                <span className="settings-toggle-knob" />
+              </button>
+            </div>
           </div>
-          <div className="settings-toggle-wrapper">
-            <button
-              className={`settings-toggle ${settings.alwaysRunAsAdmin ? "on" : "off"}`}
-              disabled={elevation === null && !elevationFailed}
-              onClick={handleAlwaysRunAsAdminToggle}
-            >
-              <span className="settings-toggle-knob" />
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="settings-row">
           <div className="settings-label-group">
@@ -495,38 +540,73 @@ export default function BehaviorSection({
         )}
       </SettingsCard>
 
-      <SettingsCard title="Notices">
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Administrator Window Notice</span>
-            <span className="settings-sublabel">
-              Warn and offer a restart when an admin window takes focus.
-            </span>
+      {LINUX_ALPHA_ADMIN_DISABLED ? (
+        <LinuxAlphaUnavailable
+          reason={LINUX_ALPHA_UNAVAILABLE_TEXT.admin}
+          className="linux-alpha-unavailable--block"
+        >
+          <SettingsCard title="Notices">
+            <div className="settings-row">
+              <div className="settings-label-group">
+                <span className="settings-label">
+                  Administrator Window Notice
+                </span>
+                <span className="settings-sublabel">
+                  Warn and offer a restart when an admin window takes focus.
+                </span>
+              </div>
+              <div className="settings-toggle-wrapper">
+                <button
+                  className={`settings-toggle ${settings.elevationNoticeEnabled ? "on" : "off"}`}
+                  disabled
+                  onClick={handleElevationNoticeToggle}
+                >
+                  <span className="settings-toggle-knob" />
+                </button>
+              </div>
+            </div>
+          </SettingsCard>
+        </LinuxAlphaUnavailable>
+      ) : (
+        <SettingsCard title="Notices">
+          <div className="settings-row">
+            <div className="settings-label-group">
+              <span className="settings-label">
+                Administrator Window Notice
+              </span>
+              <span className="settings-sublabel">
+                Warn and offer a restart when an admin window takes focus.
+              </span>
+            </div>
+            <div className="settings-toggle-wrapper">
+              <button
+                className={`settings-toggle ${settings.elevationNoticeEnabled ? "on" : "off"}`}
+                onClick={handleElevationNoticeToggle}
+              >
+                <span className="settings-toggle-knob" />
+              </button>
+            </div>
           </div>
-          <div className="settings-toggle-wrapper">
-            <button
-              className={`settings-toggle ${settings.elevationNoticeEnabled ? "on" : "off"}`}
-              onClick={handleElevationNoticeToggle}
-            >
-              <span className="settings-toggle-knob" />
-            </button>
-          </div>
-        </div>
-      </SettingsCard>
+        </SettingsCard>
+      )}
 
-      <RestartAdminDialog
-        open={pendingAction === "restart-as-admin"}
-        busy={restarting}
-        onConfirm={handleConfirmRestartAsAdmin}
-        onCancel={handleCancelPending}
-      />
+      {!LINUX_ALPHA_ADMIN_DISABLED && (
+        <RestartAdminDialog
+          open={pendingAction === "restart-as-admin"}
+          busy={restarting}
+          onConfirm={handleConfirmRestartAsAdmin}
+          onCancel={handleCancelPending}
+        />
+      )}
 
-      <RestartStandardDialog
-        open={pendingAction === "restart-without-admin"}
-        busy={restarting}
-        onConfirm={handleConfirmRestartWithoutAdmin}
-        onCancel={handleCancelPending}
-      />
+      {!LINUX_ALPHA_ADMIN_DISABLED && (
+        <RestartStandardDialog
+          open={pendingAction === "restart-without-admin"}
+          busy={restarting}
+          onConfirm={handleConfirmRestartWithoutAdmin}
+          onCancel={handleCancelPending}
+        />
+      )}
 
       <ExtendedSpeedDialog
         open={pendingAction === "extended-click-speed-limit"}

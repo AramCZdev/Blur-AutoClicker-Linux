@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Settings, StopZone } from "../../../../store";
 import { createStopZoneId } from "../../../../settingsSchema";
 import { logDiagnostic } from "../../../../diagnostics";
+import {
+  LINUX_ALPHA_STOP_ZONE_DRAW_DISABLED,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../../../../linuxAlpha";
+import LinuxAlphaUnavailable from "../../../LinuxAlphaUnavailable";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -105,6 +110,7 @@ export default function StopZonesSection({ settings, update }: Props) {
   }, []);
 
   const startDraw = useCallback(async (index: number) => {
+    if (LINUX_ALPHA_STOP_ZONE_DRAW_DISABLED) return;
     pendingIndexRef.current = index;
     setDrawingIndex(index);
     try {
@@ -119,6 +125,7 @@ export default function StopZonesSection({ settings, update }: Props) {
   }, []);
 
   const cancelDraw = useCallback(async () => {
+    if (LINUX_ALPHA_STOP_ZONE_DRAW_DISABLED) return;
     pendingIndexRef.current = null;
     setDrawingIndex(null);
     try {
@@ -421,17 +428,34 @@ export default function StopZonesSection({ settings, update }: Props) {
                             })
                           }
                         />
-                        <button
-                          type="button"
-                          className="adv-zone-draw-btn"
-                          onClick={() =>
-                            void (drawingIndex === index
-                              ? cancelDraw()
-                              : startDraw(index))
-                          }
-                        >
-                          {drawingIndex === index ? "Cancel" : "Edit"}
-                        </button>
+                        {LINUX_ALPHA_STOP_ZONE_DRAW_DISABLED ? (
+                          <LinuxAlphaUnavailable
+                            reason={LINUX_ALPHA_UNAVAILABLE_TEXT.stopZoneDraw}
+                            className="linux-alpha-unavailable--inline"
+                            label="Alpha"
+                          >
+                            <button
+                              type="button"
+                              className="adv-zone-draw-btn"
+                              disabled
+                              onClick={() => undefined}
+                            >
+                              Edit
+                            </button>
+                          </LinuxAlphaUnavailable>
+                        ) : (
+                          <button
+                            type="button"
+                            className="adv-zone-draw-btn"
+                            onClick={() =>
+                              void (drawingIndex === index
+                                ? cancelDraw()
+                                : startDraw(index))
+                            }
+                          >
+                            {drawingIndex === index ? "Cancel" : "Edit"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="adv-click-points-delete"

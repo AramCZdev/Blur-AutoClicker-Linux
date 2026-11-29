@@ -9,9 +9,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { AppInfo } from "../../../../store";
+import {
+  LINUX_ALPHA_PLATFORM_WARNING,
+  LINUX_ALPHA_UPDATES_DISABLED,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../../../../linuxAlpha";
 import { changelogEntries } from "../../../../changelog";
 import ChangelogContent from "../../../ChangelogContent";
 import DiscordIcon from "../../../DiscordIcon";
+import LinuxAlphaUnavailable, {
+  LinuxAlphaNotice,
+} from "../../../LinuxAlphaUnavailable";
 import UsageCard from "./UsageStats";
 import type { StatsOverview } from "./usageSeries";
 import { SettingsCard } from "./shared";
@@ -36,6 +44,8 @@ const YOUTUBE_URL = "https://youtube.com/@Blur009";
 const TWITCH_URL = "https://twitch.tv/Blur009";
 const GITHUB_URL = "https://github.com/Blur009/Blur-AutoClicker";
 const DISCORD_URL = "https://discord.gg/jhWEW747x5";
+const FORK_GITHUB_URL = "https://github.com/AramCZdev/Blur-AutoClicker-Linux";
+const FORK_DISCORD_URL = "https://discord.gg/x8m4NjEaSs";
 
 const KOFI_IMG_STYLE: CSSProperties = { border: 0, height: "28px" };
 
@@ -92,12 +102,56 @@ export default function GeneralSection({
     e.preventDefault();
     void openUrl(DISCORD_URL);
   }, []);
+  const openForkGithub = useCallback((e: ReactMouseEvent) => {
+    e.preventDefault();
+    void openUrl(FORK_GITHUB_URL);
+  }, []);
+  const openForkDiscord = useCallback((e: ReactMouseEvent) => {
+    e.preventDefault();
+    void openUrl(FORK_DISCORD_URL);
+  }, []);
 
   return (
     <>
+      {LINUX_ALPHA_PLATFORM_WARNING && (
+        <LinuxAlphaNotice reason={LINUX_ALPHA_UNAVAILABLE_TEXT.wayland} />
+      )}
+      <SettingsCard
+        title="Contact Me"
+        description="This Linux fork's source and community."
+      >
+        <div className="contact-links">
+          <a
+            className="contact-link contact-link--github"
+            href="#"
+            title="Linux fork on GitHub"
+            onClick={openForkGithub}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              width="18"
+              height="18"
+              aria-hidden="true"
+            >
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+          <a
+            className="contact-link contact-link--discord"
+            href="#"
+            title="Linux fork on Discord"
+            onClick={openForkDiscord}
+          >
+            <DiscordIcon size={18} />
+            <span>Discord</span>
+          </a>
+        </div>
+      </SettingsCard>
       <SettingsCard>
         <div className="social-links">
-          <span className="settings-label">Support Me</span>
+          <span className="settings-label">Support the Original Developer</span>
           <div className="social-icons">
             <a
               className="social-icon social-icon--kofi"
@@ -198,13 +252,28 @@ export default function GeneralSection({
               </svg>
               {showChangelog ? "Hide Changes" : "Show Changes"}
             </button>
-            <button
-              className="settings-btn-secondary check-update-btn"
-              onClick={onCheckForUpdate}
-              disabled={updateCheckStatus !== "idle"}
-            >
-              {updateButtonLabel}
-            </button>
+            {LINUX_ALPHA_UPDATES_DISABLED ? (
+              <LinuxAlphaUnavailable
+                reason={LINUX_ALPHA_UNAVAILABLE_TEXT.updates}
+                label="Alpha"
+              >
+                <button
+                  className="settings-btn-secondary check-update-btn"
+                  onClick={onCheckForUpdate}
+                  disabled
+                >
+                  Update checks unavailable
+                </button>
+              </LinuxAlphaUnavailable>
+            ) : (
+              <button
+                className="settings-btn-secondary check-update-btn"
+                onClick={onCheckForUpdate}
+                disabled={updateCheckStatus !== "idle"}
+              >
+                {updateButtonLabel}
+              </button>
+            )}
           </div>
         </div>
         <div

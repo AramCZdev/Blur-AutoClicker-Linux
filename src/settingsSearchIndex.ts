@@ -4,7 +4,12 @@
 import type { SettingsSearchEntry } from "./settingsSearch";
 
 export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
-  { tab: "general", card: null, label: "Support Me", hint: null },
+  {
+    tab: "general",
+    card: null,
+    label: "Support the Original Developer",
+    hint: null,
+  },
   { tab: "general", card: null, label: "Version", hint: null },
   {
     tab: "behavior",

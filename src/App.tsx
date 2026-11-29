@@ -67,6 +67,13 @@ import { restartAsAdministrator, restartWithoutAdministrator } from "./restart";
 import { clickSoundIntervalMs } from "./clickSound";
 import { holdModePatch } from "./cadence";
 import { playClickerSound, stopClickerSounds } from "./soundPlayback";
+import {
+  LINUX_ALPHA_ADMIN_DISABLED,
+  LINUX_ALPHA_CLICK_POINTS_DISABLED,
+  LINUX_ALPHA_CUSTOM_THEMES_DISABLED,
+  LINUX_ALPHA_SOUNDS_DISABLED,
+  LINUX_ALPHA_UPDATES_DISABLED,
+} from "./linuxAlpha";
 import FirstRunSetup from "./components/FirstRunSetup";
 import { webviewZoom } from "./uiScale";
 import {
@@ -182,6 +189,9 @@ async function syncSettingsToBackend(settings: Settings) {
   await invoke("update_settings", {
     settings: {
       ...backendSettings,
+      ...(LINUX_ALPHA_CLICK_POINTS_DISABLED
+        ? { clickPointsEnabled: false }
+        : {}),
       version: BACKEND_SETTINGS_SCHEMA_VERSION,
     },
   });
@@ -199,6 +209,7 @@ type UpdateCheckResult = {
 };
 
 async function checkForUpdates(): Promise<UpdateCheckResult | null> {
+  if (LINUX_ALPHA_UPDATES_DISABLED) return null;
   try {
     return await invoke<UpdateCheckResult>("check_for_updates");
   } catch (err) {
@@ -875,11 +886,26 @@ export default function App() {
             };
           }
 
+          if (
+            LINUX_ALPHA_CLICK_POINTS_DISABLED &&
+            hydratedSettings.clickPointsEnabled
+          ) {
+            hydratedSettings = {
+              ...hydratedSettings,
+              clickPointsEnabled: false,
+            };
+          }
+
           lastValidHotkeyRef.current = hydratedSettings.hotkey;
           uiSettingsRef.current = hydratedSettings;
           committedSettingsRef.current = hydratedSettings;
 
-          setTab(hydratedSettings.lastPanel);
+          setTab(
+            LINUX_ALPHA_CLICK_POINTS_DISABLED &&
+              hydratedSettings.lastPanel === "click-points"
+              ? "simple"
+              : hydratedSettings.lastPanel,
+          );
           setSettings(hydratedSettings);
           setAppInfo(loadedAppInfo);
           setStatus(loadedStatus);
@@ -1313,7 +1339,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (import.meta.env.DEV) return;
+    if (import.meta.env.DEV || LINUX_ALPHA_UPDATES_DISABLED) return;
 
     const check = async () => {
       const result = await checkForUpdates();
@@ -1332,6 +1358,7 @@ export default function App() {
   }, []);
 
   const handleCheckForUpdate = async () => {
+    if (LINUX_ALPHA_UPDATES_DISABLED) return;
     setUpdateCheckStatus("checking");
     const result = await checkForUpdates();
     if (result) {
@@ -1510,6 +1537,9 @@ export default function App() {
 
   const handleTabChange = useCallback(
     (nextTab: Tab) => {
+      if (LINUX_ALPHA_CLICK_POINTS_DISABLED && nextTab === "click-points") {
+        return;
+      }
       setTab(nextTab);
       invoke("breadcrumb", { action: `tab:${nextTab}` }).catch(() => {});
 
@@ -1562,6 +1592,7 @@ export default function App() {
   }, []);
 
   const handleOpenSoundSettings = useCallback(() => {
+    if (LINUX_ALPHA_SOUNDS_DISABLED) return;
     setSettingsInitialTab("sounds");
     setTab("settings");
   }, []);
@@ -1611,7 +1642,9 @@ export default function App() {
     add(settings.keybindSimple, "simple");
     add(settings.keybindAdvanced, "advanced");
     add(settings.keybindZones, "zones");
-    add(settings.keybindClickPoints, "click-points");
+    if (!LINUX_ALPHA_CLICK_POINTS_DISABLED) {
+      add(settings.keybindClickPoints, "click-points");
+    }
     add(settings.keybindSettings, "settings");
     keybindMapRef.current = map;
   }, [
@@ -1713,8 +1746,10 @@ export default function App() {
     add(settings.keybindCornerStop, "cornerStop");
     add(settings.keybindEdgeStop, "edgeStop");
     add(settings.keybindStopZones, "stopZones");
-    add(settings.keybindToggleClickPoints, "clickPoints");
-    add(settings.keybindStopWhenComplete, "stopWhenComplete");
+    if (!LINUX_ALPHA_CLICK_POINTS_DISABLED) {
+      add(settings.keybindToggleClickPoints, "clickPoints");
+      add(settings.keybindStopWhenComplete, "stopWhenComplete");
+    }
     toggleHotkeyMapRef.current = map;
   }, [
     settings.keybindMode,
@@ -1878,7 +1913,10 @@ export default function App() {
     (p) => p.id === settings.activePresetId,
   );
 
-  const elevationPromptOpen = status.elevationBlocked && !elevation.elevated;
+  const elevationPromptOpen =
+    !LINUX_ALPHA_ADMIN_DISABLED &&
+    status.elevationBlocked &&
+    !elevation.elevated;
 
   useEffect(() => {
     invoke<{ elevated: boolean; canElevate: boolean }>("get_elevation_state")
@@ -1891,6 +1929,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (LINUX_ALPHA_ADMIN_DISABLED) return;
     if (!status.elevationBlocked || elevation.elevated) return;
     invoke("focus_main_window").catch(() => {});
   }, [status.elevationBlocked, elevation.elevated]);
@@ -1919,6 +1958,7 @@ export default function App() {
   }, []);
 
   const handleOpenCustomizer = useCallback(() => {
+    if (LINUX_ALPHA_CUSTOM_THEMES_DISABLED) return;
     void flushPendingSettingsSave().then((saved) => {
       if (!saved) {
         scheduleSaveRef.current(committedSettingsRef.current);
@@ -2096,7 +2136,7 @@ export default function App() {
           {tab === "advanced" && (
             <AdvancedPanel settings={settings} update={updateSettings} />
           )}
-          {tab === "click-points" && (
+          {tab === "click-points" && !LINUX_ALPHA_CLICK_POINTS_DISABLED && (
             <ClickPointsPanel
               settings={settings}
               update={updateSettings}
@@ -2150,13 +2190,20 @@ export default function App() {
           running={status.running}
           paused={status.paused}
           clickCount={status.clickCount}
-          activeClickPointIndex={status.activeClickPointIndex}
-          totalClickPoints={settings.clickPoints.length}
+          activeClickPointIndex={
+            LINUX_ALPHA_CLICK_POINTS_DISABLED
+              ? null
+              : status.activeClickPointIndex
+          }
+          totalClickPoints={
+            LINUX_ALPHA_CLICK_POINTS_DISABLED ? 0 : settings.clickPoints.length
+          }
           clickLimit={settings.clickLimit}
           clickLimitEnabled={settings.clickLimitEnabled}
           timeLimitMs={computeTimeLimitMs()}
           showPreset={settings.statusBarPresetEnabled}
           showSoundToggle={
+            !LINUX_ALPHA_SOUNDS_DISABLED &&
             settings.statusBarSoundEnabled &&
             (settings.enableSoundEnabled ||
               settings.disableSoundEnabled ||

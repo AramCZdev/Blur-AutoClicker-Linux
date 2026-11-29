@@ -2,16 +2,14 @@
 //!
 //! WebKitGTK on some X11 drivers keeps a stale or empty webview surface after
 //! a run toggle, a tray hide/show or an app switch, and can stop processing
-//! input. Repainting and grabbing GTK focus fixes the mild cases; when the
-//! renderer is actually wedged (heartbeat stops) or the window is restored,
-//! reloading the page is the only reliable recovery.
+//! input. Repainting and grabbing GTK focus fixes the mild cases; an explicit
+//! tray/Show recovery reloads the page when a stale surface cannot be cleared.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Manager};
 
-static LAST_FOCUS_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_RELOAD_MS: AtomicU64 = AtomicU64::new(0);
 const RELOAD_COOLDOWN: Duration = Duration::from_secs(5);
 
@@ -34,29 +32,30 @@ pub fn restore_main_webview(app: &AppHandle) {
     reload_main_webview(app);
 }
 
-/// Called on `WindowEvent::Focused(true)`. Only reload when focus genuinely
-/// returned after being away for a while (Alt-Tab/app switch), not on every
-/// incidental focus notification.
+/// Called on `WindowEvent::Focused(true)`. Only repaint and grab focus: a
+/// reload here resets React state and looks like a UI crash to the user, so
+/// page reloads are reserved for explicit tray/Show recovery.
 pub fn focus_main_webview(app: &AppHandle) {
     if !crate::webview_guard::frontend_is_ready() {
         return;
     }
 
-    let now = now_ms();
-    let previous = LAST_FOCUS_MS.swap(now, Ordering::SeqCst);
     refresh_main_webview(app, true);
-    if previous != 0 && now.saturating_sub(previous) >= 1_000 {
-        reload_main_webview(app);
-    }
 }
 
 pub fn reload_main_webview(app: &AppHandle) {
     let now = now_ms();
-    let previous = LAST_RELOAD_MS.load(Ordering::SeqCst);
-    if previous != 0 && now.saturating_sub(previous) < RELOAD_COOLDOWN.as_millis() as u64 {
-        return;
+    let cooldown = RELOAD_COOLDOWN.as_millis() as u64;
+    let mut previous = LAST_RELOAD_MS.load(Ordering::SeqCst);
+    loop {
+        if previous != 0 && now.saturating_sub(previous) < cooldown {
+            return;
+        }
+        match LAST_RELOAD_MS.compare_exchange(previous, now, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => break,
+            Err(current) => previous = current,
+        }
     }
-    LAST_RELOAD_MS.store(now, Ordering::SeqCst);
 
     let Some(window) = app.get_webview_window("main") else {
         return;

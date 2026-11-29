@@ -1,6 +1,11 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import type { Settings } from "../../../../store";
+import {
+  LINUX_ALPHA_CLICK_POINTS_DISABLED,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../../../../linuxAlpha";
 import KeyCaptureInput from "../../../KeyCaptureInput";
+import LinuxAlphaUnavailable from "../../../LinuxAlphaUnavailable";
 import { SettingsCard } from "./shared";
 
 interface Props {
@@ -156,6 +161,21 @@ export default function KeybindsSection({ settings, update }: Props) {
     }
     return handlers;
   }, [update]);
+
+  const gate = (key: string, node: ReactNode) =>
+    LINUX_ALPHA_CLICK_POINTS_DISABLED ? (
+      <LinuxAlphaUnavailable
+        key={key}
+        reason={LINUX_ALPHA_UNAVAILABLE_TEXT.clickPoints}
+        className="linux-alpha-unavailable--block"
+        label="Alpha"
+      >
+        {node}
+      </LinuxAlphaUnavailable>
+    ) : (
+      node
+    );
+
   return (
     <>
       <SettingsCard
@@ -198,34 +218,40 @@ export default function KeybindsSection({ settings, update }: Props) {
         title="Keybinds"
         description="Set a keyboard shortcut for each page. Press the key you want to bind."
       >
-        {PAGES.map((page) => (
-          <KeybindRow
-            key={page.key}
-            label={page.label}
-            sublabel={`Switch to the ${page.label} page.`}
-            value={settings[page.key]}
-            onChange={pageHandlers[page.key]}
-          />
-        ))}
+        {PAGES.map((page) => {
+          const row = (
+            <KeybindRow
+              key={page.key}
+              label={page.label}
+              sublabel={`Switch to the ${page.label} page.`}
+              value={settings[page.key]}
+              onChange={pageHandlers[page.key]}
+            />
+          );
+          return page.key === "keybindClickPoints" ? gate(page.key, row) : row;
+        })}
       </SettingsCard>
 
-      {TOGGLE_GROUPS.map((group) => (
-        <SettingsCard
-          key={group.title}
-          title={`${group.title} Toggle Keybinds`}
-          description="Bind a key to flip a setting from anywhere in the app. Empty by default."
-        >
-          {group.items.map((item) => (
-            <KeybindRow
-              key={item.key}
-              label={item.label}
-              sublabel={item.sublabel}
-              value={settings[item.key] as string}
-              onChange={toggleHandlers[item.key]}
-            />
-          ))}
-        </SettingsCard>
-      ))}
+      {TOGGLE_GROUPS.map((group) => {
+        const card = (
+          <SettingsCard
+            key={group.title}
+            title={`${group.title} Toggle Keybinds`}
+            description="Bind a key to flip a setting from anywhere in the app. Empty by default."
+          >
+            {group.items.map((item) => (
+              <KeybindRow
+                key={item.key}
+                label={item.label}
+                sublabel={item.sublabel}
+                value={settings[item.key] as string}
+                onChange={toggleHandlers[item.key]}
+              />
+            ))}
+          </SettingsCard>
+        );
+        return group.title === "Click Points" ? gate(group.title, card) : card;
+      })}
     </>
   );
 }

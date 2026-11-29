@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { logDiagnostic } from "./diagnostics";
+import { LINUX_ALPHA_SOUNDS_DISABLED } from "./linuxAlpha";
 import type { Settings } from "./store";
 import { soundTrimFor, trimBounds } from "./soundTrim";
 
@@ -98,6 +99,7 @@ export function soundEnabledFor(
   kind: ClickerSoundKind,
   settings: Settings,
 ): boolean {
+  if (LINUX_ALPHA_SOUNDS_DISABLED) return false;
   switch (kind) {
     case "enable":
       return settings.enableSoundEnabled;
@@ -109,6 +111,7 @@ export function soundEnabledFor(
 }
 
 export async function authorizeSoundPath(path: string): Promise<boolean> {
+  if (LINUX_ALPHA_SOUNDS_DISABLED) return false;
   return authorizePath(path);
 }
 
@@ -116,6 +119,7 @@ export function soundSrcFor(
   kind: ClickerSoundKind,
   settings: Settings,
 ): string {
+  if (LINUX_ALPHA_SOUNDS_DISABLED) return "";
   const path = soundPathFor(kind, settings).trim();
   return path ? convertFileSrc(path) : DEFAULT_SOUND_SOURCES[kind];
 }
@@ -319,6 +323,7 @@ export async function playClickerSound(
   kind: ClickerSoundKind,
   settings: Settings,
 ): Promise<void> {
+  if (LINUX_ALPHA_SOUNDS_DISABLED) return;
   if (settings.soundMuted) return;
   if (!soundEnabledFor(kind, settings)) return;
   await startPlayback(kind, settings, true);
@@ -328,5 +333,6 @@ export async function previewClickerSound(
   kind: ClickerSoundKind,
   settings: Settings,
 ): Promise<HTMLAudioElement | null> {
+  if (LINUX_ALPHA_SOUNDS_DISABLED) return null;
   return startPlayback(kind, settings, false);
 }

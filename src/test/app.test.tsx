@@ -704,7 +704,7 @@ describe("App maintenance page", () => {
 
     await waitFor(() =>
       expect(openerMock.openUrl).toHaveBeenCalledWith(
-        "https://discord.gg/jhWEW747x5",
+        "https://discord.gg/x8m4NjEaSs",
       ),
     );
   });

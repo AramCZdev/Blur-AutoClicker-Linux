@@ -17,6 +17,11 @@ import {
 } from "@animateicons/react/lucide";
 import type { AnimatedIcon } from "./animatedIcon";
 import type { Tab } from "../App";
+import {
+  LINUX_ALPHA_CLICK_POINTS_DISABLED,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../linuxAlpha";
+import UnavailableReason from "./UnavailableReason";
 
 import "./TitleBar.css";
 
@@ -199,11 +204,15 @@ const TitleBar = memo(function TitleBar({
           <div className="tab-icon-group">
             {TAB_ITEMS.map((item) => {
               const isActive = tab === item.value;
-              return (
+              const disabled =
+                item.value === "click-points" &&
+                LINUX_ALPHA_CLICK_POINTS_DISABLED;
+              const button = (
                 <TabIconButton
                   key={item.value}
                   label={item.label}
                   active={isActive}
+                  disabled={disabled}
                   onClick={handleTabClick}
                   value={item.value}
                   color={item.color}
@@ -211,6 +220,17 @@ const TitleBar = memo(function TitleBar({
                   activeFocusRing={item.activeFocusRing}
                   icon={item.icon}
                 />
+              );
+
+              if (!disabled) return button;
+
+              return (
+                <UnavailableReason
+                  key={item.value}
+                  reason={LINUX_ALPHA_UNAVAILABLE_TEXT.clickPoints}
+                >
+                  {button}
+                </UnavailableReason>
               );
             })}
           </div>
@@ -395,6 +415,7 @@ const TabIconButton = memo(function TabIconButton({
   icon: Icon,
   label,
   active,
+  disabled = false,
   onClick,
   value,
   color,
@@ -404,6 +425,7 @@ const TabIconButton = memo(function TabIconButton({
   icon: AnimatedIcon;
   label: string;
   active: boolean;
+  disabled?: boolean;
   onClick: (value: NavTab) => void;
   value: NavTab;
   color: string;
@@ -413,17 +435,21 @@ const TabIconButton = memo(function TabIconButton({
   const iconRef = useRef<IconHandle>(null);
 
   const handleMouseEnter = () => {
-    if (Math.random() < 0.1) iconRef.current?.startAnimation();
+    if (!disabled && Math.random() < 0.1) iconRef.current?.startAnimation();
   };
 
   return (
     <button
+      type="button"
+      disabled={disabled}
       onMouseDown={(e) => e.stopPropagation()}
-      onClick={() => onClick(value)}
+      onClick={() => {
+        if (!disabled) onClick(value);
+      }}
       onMouseEnter={handleMouseEnter}
       className={`tab-icon-btn ${active ? "active" : ""}`}
       aria-label={label}
-      title={label}
+      title={disabled ? LINUX_ALPHA_UNAVAILABLE_TEXT.clickPoints : label}
       style={
         {
           "--active-color": color,

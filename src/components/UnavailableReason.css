@@ -1,10 +1,4 @@
 .unavailable-reason {
-  --unavailable-reason-offset-x: 0px;
-  --unavailable-reason-surface: color-mix(
-    in srgb,
-    var(--bg-surface) 92%,
-    black 8%
-  );
   position: relative;
   display: inline-flex;
   max-width: 100%;
@@ -15,11 +9,14 @@
 }
 
 .unavailable-reason-tooltip {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(calc(-50% + var(--unavailable-reason-offset-x)))
-    translateY(4px);
+  --unavailable-reason-arrow-x: 50%;
+  --unavailable-reason-surface: color-mix(
+    in srgb,
+    var(--bg-surface) 92%,
+    black 8%
+  );
+  position: fixed;
+  z-index: 10000;
   width: max-content;
   max-width: min(260px, calc(100vw - 48px));
   padding: 8px 10px;
@@ -35,16 +32,25 @@
   text-align: center;
   opacity: 0;
   pointer-events: none;
+  transform: translateY(4px);
   transition:
     opacity 0.15s ease,
     transform 0.15s ease;
-  z-index: 30;
+}
+
+.unavailable-reason-tooltip[data-placement="below"] {
+  transform: translateY(-4px);
+}
+
+.unavailable-reason-tooltip[data-ready="true"] {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .unavailable-reason-tooltip::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: var(--unavailable-reason-arrow-x);
   top: 100%;
   width: 8px;
   height: 8px;
@@ -54,29 +60,8 @@
   transform: translateX(-50%) rotate(45deg);
 }
 
-.unavailable-reason[data-placement="below"] .unavailable-reason-tooltip {
-  top: calc(100% + 8px);
-  bottom: auto;
-  transform: translateX(calc(-50% + var(--unavailable-reason-offset-x)))
-    translateY(-4px);
-}
-
-.unavailable-reason[data-placement="below"] .unavailable-reason-tooltip::after {
+.unavailable-reason-tooltip[data-placement="below"]::after {
   top: auto;
   bottom: 100%;
-  border-right: 1px solid var(--border-focus);
-  border-bottom: 1px solid var(--border-focus);
   transform: translateX(-50%) rotate(225deg);
-}
-
-.unavailable-reason[data-open="true"] .unavailable-reason-tooltip {
-  opacity: 1;
-  transform: translateX(calc(-50% + var(--unavailable-reason-offset-x)))
-    translateY(0);
-}
-
-.unavailable-reason[data-open="true"][data-placement="below"]
-  .unavailable-reason-tooltip {
-  transform: translateX(calc(-50% + var(--unavailable-reason-offset-x)))
-    translateY(0);
 }

@@ -12,6 +12,29 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+/**
+ * Ensures rustup's cargo bin directory is on PATH so non-login shells and git
+ * hooks can invoke `cargo` even when `~/.cargo/env` was not sourced.
+ * @returns {NodeJS.ProcessEnv}
+ */
+function buildCheckEnv() {
+  const cargoBin = join(process.env.CARGO_HOME || join(homedir(), '.cargo'), 'bin');
+  const currentPath = process.env.PATH || '';
+  const entries = currentPath.split(delimiter).filter(Boolean);
+  if (existsSync(cargoBin) && !entries.includes(cargoBin)) {
+    return {
+      ...process.env,
+      PATH: [cargoBin, ...entries].join(delimiter),
+    };
+  }
+  return process.env;
+}
+
+const CHECK_ENV = buildCheckEnv();
 
 const COLOR =
   (process.stdout.isTTY || process.env.FORCE_COLOR) &&
@@ -85,6 +108,7 @@ function run(c) {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     shell: true,
+    env: CHECK_ENV,
   });
   const ms = Date.now() - t0;
   const out = r.error ? String(r.error) : (r.stdout || '') + (r.stderr || '');
@@ -149,6 +173,7 @@ async function main() {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
         shell: true,
+        env: CHECK_ENV,
       });
       if (fr.status !== 0)
         process.stdout.write(`${C.dim(`(fixer exited ${fr.status}) `)}`);

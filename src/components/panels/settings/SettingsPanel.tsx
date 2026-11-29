@@ -26,6 +26,14 @@ import type { AnimatedIcon } from "../../animatedIcon";
 import type { AppInfo, PresetId, Settings } from "../../../store";
 import type { RestartOutcome } from "../../../restart";
 import { burstConfetti } from "../../../confetti";
+import LinuxAlphaUnavailable, {
+  LinuxAlphaNotice,
+} from "../../LinuxAlphaUnavailable";
+import {
+  isLinuxAlphaTabDisabled,
+  LINUX_ALPHA_DISABLED_TABS,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../../../linuxAlpha";
 
 import GeneralSection from "./sections/GeneralSection";
 import BehaviorSection from "./sections/BehaviorSection";
@@ -73,6 +81,7 @@ function SidebarTab({
   label,
   icon: Icon,
   active,
+  disabled = false,
   onSelect,
   onHover,
   onHoverEnd,
@@ -81,6 +90,7 @@ function SidebarTab({
   label: string;
   icon: AnimatedIcon;
   active: boolean;
+  disabled?: boolean;
   onSelect: (tab: SettingsTab) => void;
   onHover: (el: HTMLElement | null) => void;
   onHoverEnd: () => void;
@@ -99,7 +109,12 @@ function SidebarTab({
         onHoverEnd();
       }}
       className={`sidebar-tab ${active ? "active" : ""}`}
-      onClick={() => onSelect(tab)}
+      disabled={disabled}
+      aria-disabled={disabled}
+      tabIndex={disabled ? -1 : undefined}
+      onClick={() => {
+        if (!disabled) onSelect(tab);
+      }}
     >
       <Icon
         ref={ref}
@@ -214,6 +229,7 @@ export default function SettingsPanel({
       prevInitialTabRef.current = initialSettingsTab;
       onInitialTabConsumed?.();
       const tab = initialSettingsTab as SettingsTab;
+      if (isLinuxAlphaTabDisabled(tab)) return;
       requestAnimationFrame(() => {
         setActiveTab(tab);
       });
@@ -299,6 +315,7 @@ export default function SettingsPanel({
 
   const handleTabSelect = useCallback(
     (tab: SettingsTab) => {
+      if (isLinuxAlphaTabDisabled(tab)) return;
       if (search.trim().length > 0) clearSearch(true);
       setActiveTab(tab);
     },
@@ -307,6 +324,7 @@ export default function SettingsPanel({
 
   const handleSearchSelect = useCallback(
     (result: SettingsSearchResult) => {
+      if (isLinuxAlphaTabDisabled(result.tab)) return;
       stopSearchAnimation();
       searchValue.current = "";
       setSearch("");
@@ -420,15 +438,34 @@ export default function SettingsPanel({
           onHoverEnd={handleHoverEnd}
           onSelect={handleTabSelect}
         />
-        <SidebarTab
-          tab="sounds"
-          label="Sounds"
-          icon={Volume2Icon}
-          active={activeTab === "sounds"}
-          onHover={handleHover}
-          onHoverEnd={handleHoverEnd}
-          onSelect={handleTabSelect}
-        />
+        {isLinuxAlphaTabDisabled("sounds") ? (
+          <LinuxAlphaUnavailable
+            reason={LINUX_ALPHA_UNAVAILABLE_TEXT.sounds}
+            className="linux-alpha-unavailable--sidebar"
+            label="Alpha"
+          >
+            <SidebarTab
+              tab="sounds"
+              label="Sounds"
+              icon={Volume2Icon}
+              active={false}
+              disabled
+              onHover={handleHover}
+              onHoverEnd={handleHoverEnd}
+              onSelect={handleTabSelect}
+            />
+          </LinuxAlphaUnavailable>
+        ) : (
+          <SidebarTab
+            tab="sounds"
+            label="Sounds"
+            icon={Volume2Icon}
+            active={activeTab === "sounds"}
+            onHover={handleHover}
+            onHoverEnd={handleHoverEnd}
+            onSelect={handleTabSelect}
+          />
+        )}
         <SidebarTab
           tab="keybinds"
           label="Keybinds"
@@ -438,15 +475,34 @@ export default function SettingsPanel({
           onHoverEnd={handleHoverEnd}
           onSelect={handleTabSelect}
         />
-        <SidebarTab
-          tab="process-list"
-          label="Process List"
-          icon={LayoutListIcon}
-          active={activeTab === "process-list"}
-          onHover={handleHover}
-          onHoverEnd={handleHoverEnd}
-          onSelect={handleTabSelect}
-        />
+        {isLinuxAlphaTabDisabled("process-list") ? (
+          <LinuxAlphaUnavailable
+            reason={LINUX_ALPHA_UNAVAILABLE_TEXT.processList}
+            className="linux-alpha-unavailable--sidebar"
+            label="Alpha"
+          >
+            <SidebarTab
+              tab="process-list"
+              label="Process List"
+              icon={LayoutListIcon}
+              active={false}
+              disabled
+              onHover={handleHover}
+              onHoverEnd={handleHoverEnd}
+              onSelect={handleTabSelect}
+            />
+          </LinuxAlphaUnavailable>
+        ) : (
+          <SidebarTab
+            tab="process-list"
+            label="Process List"
+            icon={LayoutListIcon}
+            active={activeTab === "process-list"}
+            onHover={handleHover}
+            onHoverEnd={handleHoverEnd}
+            onSelect={handleTabSelect}
+          />
+        )}
         <SidebarTab
           tab="presets"
           label="Presets"
@@ -504,6 +560,7 @@ export default function SettingsPanel({
           <div className="settings-search-view">
             <SettingsSearchResults
               query={search}
+              disabledTabs={LINUX_ALPHA_DISABLED_TABS}
               onSelect={handleSearchSelect}
             />
           </div>
@@ -535,17 +592,27 @@ export default function SettingsPanel({
         {showSections && activeTab === "overlay" && (
           <OverlaySection settings={settings} update={update} />
         )}
-        {showSections && activeTab === "sounds" && (
-          <SoundsSection settings={settings} update={update} />
-        )}
+        {showSections &&
+          activeTab === "sounds" &&
+          (isLinuxAlphaTabDisabled("sounds") ? (
+            <LinuxAlphaNotice reason={LINUX_ALPHA_UNAVAILABLE_TEXT.sounds} />
+          ) : (
+            <SoundsSection settings={settings} update={update} />
+          ))}
         {showSections && activeTab === "keybinds" && (
           <KeybindsSection settings={settings} update={update} />
         )}
-        {showSections && activeTab === "process-list" && (
-          <div className="settings-proc-list-wrapper">
-            <ProcessListSection settings={settings} update={update} />
-          </div>
-        )}
+        {showSections &&
+          activeTab === "process-list" &&
+          (isLinuxAlphaTabDisabled("process-list") ? (
+            <LinuxAlphaNotice
+              reason={LINUX_ALPHA_UNAVAILABLE_TEXT.processList}
+            />
+          ) : (
+            <div className="settings-proc-list-wrapper">
+              <ProcessListSection settings={settings} update={update} />
+            </div>
+          ))}
         {showSections && activeTab === "presets" && (
           <PresetsSection
             settings={settings}

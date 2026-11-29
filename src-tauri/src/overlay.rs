@@ -16,6 +16,8 @@ static LAST_ZONE_SHOW: Mutex<Option<Instant>> = Mutex::new(None);
 static CLICK_POINT_PICK_OVERLAY_ACTIVE: AtomicBool = AtomicBool::new(false);
 static CUSTOM_STOP_ZONE_PICK_OVERLAY_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub static OVERLAY_THREAD_RUNNING: AtomicBool = AtomicBool::new(true);
+#[cfg(not(target_os = "windows"))]
+static OVERLAY_CLICK_THROUGH: AtomicBool = AtomicBool::new(true);
 
 static LAST_ZONE_PAYLOAD: Mutex<Option<(VirtualScreenRect, Vec<u8>)>> = Mutex::new(None);
 static LAST_CLICK_POINTS_PAYLOAD: Mutex<Option<(VirtualScreenRect, Vec<u8>)>> = Mutex::new(None);
@@ -171,6 +173,56 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMNCRP_DISABLED};
+
+#[cfg(not(target_os = "windows"))]
+fn apply_overlay_click_through(window: &tauri::WebviewWindow, click_through: bool) -> bool {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let Ok(handle) = window.window_handle() else {
+        return false;
+    };
+    let xid = match handle.as_raw() {
+        RawWindowHandle::Xlib(xlib) => xlib.window as u32,
+        RawWindowHandle::Xcb(xcb) => xcb.window.get(),
+        _ => return false,
+    };
+    crate::x11::set_input_shape(xid, click_through)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn request_overlay_click_through(app: &AppHandle, click_through: bool) {
+    OVERLAY_CLICK_THROUGH.store(click_through, Ordering::SeqCst);
+
+    // The XID is only available once GTK realizes the window after show(), so
+    // retry briefly from a worker thread and apply the shape on the main
+    // thread. tao's set_ignore_cursor_events() would panic in the event loop
+    // when the GDK window has not been realized yet.
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        for _ in 0..20 {
+            let retry_handle = handle.clone();
+            let (done_tx, done_rx) = std::sync::mpsc::channel();
+            if handle
+                .run_on_main_thread(move || {
+                    let desired = OVERLAY_CLICK_THROUGH.load(Ordering::SeqCst);
+                    let Some(window) = retry_handle.get_webview_window("overlay") else {
+                        let _ = done_tx.send(false);
+                        return;
+                    };
+                    let _ = done_tx.send(apply_overlay_click_through(&window, desired));
+                })
+                .is_ok()
+                && done_rx
+                    .recv_timeout(std::time::Duration::from_millis(250))
+                    .unwrap_or(false)
+            {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        log::warn!("[Overlay] Could not apply X11 input shape after repeated attempts");
+    });
+}
 
 pub fn init_overlay(app: &AppHandle) -> AppResult<()> {
     let ready_handle = app.clone();
@@ -441,8 +493,8 @@ pub fn set_click_point_pick_mode(app: &AppHandle, active: bool) -> AppResult<()>
         {
             // The overlay starts click-through so it does not block the
             // desktop. While picking, WebKit needs to receive the right-click
-            // itself; tao's Linux input-shape change is safe once realized.
-            let _ = window.set_ignore_cursor_events(!active);
+            // itself, so restore the normal input shape via X11.
+            request_overlay_click_through(app, !active);
         }
         let origin =
             current_virtual_screen_rect().unwrap_or_else(|| VirtualScreenRect::new(0, 0, 1, 1));
@@ -711,6 +763,11 @@ fn show_overlay_window(window: &tauri::WebviewWindow) -> AppResult<()> {
          document.getElementById('click-points-layer').innerHTML = '';",
     );
     window.show()?;
-    let _ = window.set_ignore_cursor_events(true);
+    // Set the empty input shape directly; tao's Linux helper panics when the
+    // GDK window has not been realized yet.
+    #[cfg(not(target_os = "windows"))]
+    {
+        request_overlay_click_through(window.app_handle(), true);
+    }
     Ok(())
 }

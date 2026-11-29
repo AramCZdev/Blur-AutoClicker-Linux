@@ -6,7 +6,7 @@ import { logDiagnostic } from "../../../../diagnostics";
 import { ResetSettingsDialog, ResetUsageDialog } from "../settingsDialogs";
 import { SettingsCard } from "./shared";
 
-const DISCORD_URL = "https://discord.gg/jhWEW747x5";
+const DISCORD_URL = "https://discord.gg/x8m4NjEaSs";
 
 interface CumulativeStats {
   totalClicks: number;

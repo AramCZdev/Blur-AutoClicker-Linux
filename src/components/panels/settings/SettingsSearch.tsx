@@ -26,14 +26,19 @@ const TAB_LABELS: Record<string, string> = {
 /** Only matched settings are rendered; nothing else follows the query. */
 export function SettingsSearchResults({
   query,
+  disabledTabs = [],
   onSelect,
 }: {
   query: string;
+  disabledTabs?: readonly string[];
   onSelect: (result: SettingsSearchResult) => void;
 }) {
   const results = useMemo(
-    () => searchSettings(SETTINGS_SEARCH_INDEX, query),
-    [query],
+    () =>
+      searchSettings(SETTINGS_SEARCH_INDEX, query).filter(
+        (result) => !disabledTabs.includes(result.tab),
+      ),
+    [query, disabledTabs],
   );
 
   if (results.length === 0) {

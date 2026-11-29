@@ -10,6 +10,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { logDiagnostic } from "../../../../diagnostics";
 import { open } from "@tauri-apps/plugin-dialog";
 import { applyAccentTheme } from "../../../../accentTheme";
+import {
+  LINUX_ALPHA_CLICK_POINTS_DISABLED,
+  LINUX_ALPHA_CUSTOM_THEMES_DISABLED,
+  LINUX_ALPHA_UNAVAILABLE_TEXT,
+} from "../../../../linuxAlpha";
 import { themeBaseOf } from "../../../../themeModel";
 import {
   getExtension,
@@ -26,6 +31,7 @@ import {
 import type { IconColor, IconTheme } from "../../../../settingsSchema";
 import type { Settings } from "../../../../store";
 import ColorPicker from "../../../ColorPicker";
+import LinuxAlphaUnavailable from "../../../LinuxAlphaUnavailable";
 import UiScaleControl from "../../../UiScaleControl";
 import { AdvDropdown } from "../../advanced/sections/shared";
 import { SettingsCard } from "./shared";
@@ -52,6 +58,10 @@ const PAGES = [
   { suffix: "ClickPoints", label: "Click Points Page" },
   { suffix: "Settings", label: "Settings Page" },
 ] as const;
+
+const VISIBLE_PAGES = LINUX_ALPHA_CLICK_POINTS_DISABLED
+  ? PAGES.filter((page) => page.suffix !== "ClickPoints")
+  : PAGES;
 
 const THEME_SEG_OPTIONS = ["dark", "light", "custom"] as const;
 const ICON_THEME_SEG_OPTIONS: IconTheme[] = ["auto", "dark", "light"];
@@ -415,6 +425,7 @@ const ThemeAccentCard = memo(function ThemeAccentCard({
 
   const handleThemeSelect = useCallback(
     (next: Settings["theme"]) => {
+      if (next === "custom" && LINUX_ALPHA_CUSTOM_THEMES_DISABLED) return;
       if (next !== "custom") {
         update({ theme: next });
         return;
@@ -461,6 +472,38 @@ const ThemeAccentCard = memo(function ThemeAccentCard({
     [update],
   );
 
+  const editCustomThemeButton = (
+    <button
+      type="button"
+      className="settings-btn-secondary settings-btn-icon"
+      aria-label="Edit custom theme"
+      title={
+        LINUX_ALPHA_CUSTOM_THEMES_DISABLED
+          ? LINUX_ALPHA_UNAVAILABLE_TEXT.customThemes
+          : "Edit custom theme"
+      }
+      disabled={LINUX_ALPHA_CUSTOM_THEMES_DISABLED}
+      onClick={() => {
+        if (!LINUX_ALPHA_CUSTOM_THEMES_DISABLED) onOpenCustomizer();
+      }}
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+        <path d="m15 5 4 4" />
+      </svg>
+    </button>
+  );
+
   return (
     <SettingsCard title="Theme & Accent" description="Applied to all pages.">
       <div className="settings-row">
@@ -472,44 +515,53 @@ const ThemeAccentCard = memo(function ThemeAccentCard({
         </div>
         <div className="settings-row-actions">
           <div className="settings-seg-group settings-seg-group--theme">
-            {THEME_SEG_OPTIONS.map((option) => (
-              <button
-                key={option}
-                className={`settings-seg-btn settings-seg-btn--${option} ${theme === option ? "active" : ""}`}
-                onClick={() => handleThemeSelect(option)}
-              >
-                {option === "dark"
-                  ? "Dark"
-                  : option === "light"
-                    ? "Light"
-                    : "Custom"}
-              </button>
-            ))}
+            {THEME_SEG_OPTIONS.map((option) => {
+              const button = (
+                <button
+                  key={option}
+                  className={`settings-seg-btn settings-seg-btn--${option} ${theme === option ? "active" : ""}`}
+                  disabled={
+                    option === "custom" && LINUX_ALPHA_CUSTOM_THEMES_DISABLED
+                  }
+                  onClick={() => handleThemeSelect(option)}
+                >
+                  {option === "dark"
+                    ? "Dark"
+                    : option === "light"
+                      ? "Light"
+                      : "Custom"}
+                </button>
+              );
+
+              if (option === "custom" && LINUX_ALPHA_CUSTOM_THEMES_DISABLED) {
+                return (
+                  <LinuxAlphaUnavailable
+                    key={option}
+                    reason={LINUX_ALPHA_UNAVAILABLE_TEXT.customThemes}
+                    className="linux-alpha-unavailable--inline theme-seg-unavailable"
+                    label="Alpha"
+                  >
+                    {button}
+                  </LinuxAlphaUnavailable>
+                );
+              }
+
+              return button;
+            })}
           </div>
-          {theme === "custom" && settings.themeProfiles.length > 0 && (
-            <button
-              type="button"
-              className="settings-btn-secondary settings-btn-icon"
-              aria-label="Edit custom theme"
-              title="Edit custom theme"
-              onClick={onOpenCustomizer}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          {theme === "custom" &&
+            settings.themeProfiles.length > 0 &&
+            (LINUX_ALPHA_CUSTOM_THEMES_DISABLED ? (
+              <LinuxAlphaUnavailable
+                reason={LINUX_ALPHA_UNAVAILABLE_TEXT.customThemes}
+                className="linux-alpha-unavailable--inline"
+                label="Alpha"
               >
-                <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-                <path d="m15 5 4 4" />
-              </svg>
-            </button>
-          )}
+                {editCustomThemeButton}
+              </LinuxAlphaUnavailable>
+            ) : (
+              editCustomThemeButton
+            ))}
         </div>
       </div>
       <div className="settings-row">
@@ -669,7 +721,7 @@ export default function AppearanceSection({
           />
         </SettingsCard>
       ) : (
-        PAGES.map((page) => (
+        VISIBLE_PAGES.map((page) => (
           <section className="settings-card" key={page.suffix}>
             <span className="settings-page-header">{page.label}</span>
             <div className="settings-card-content">
