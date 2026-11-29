@@ -124,8 +124,15 @@ function run(c) {
 async function guardRunningInstance() {
   // `pgrep -f` is portable across Linux and macOS; there is no Windows path
   // because this fork targets Linux only.
+  // Exclude the current node process (and its parent shell) so that running
+  // the check script from the Blur-AutoClicker-Linux directory doesn't match
+  // itself via the cwd path embedded in the process cmdline.
+  const ownPid = process.pid;
   const r = spawnSync('pgrep', ['-f', 'BlurAutoClicker'], { encoding: 'utf8' });
-  const running = r.status === 0 && !!r.stdout.trim();
+  const matchingPids = r.status === 0
+    ? r.stdout.trim().split('\n').filter(p => p && Number(p) !== ownPid)
+    : [];
+  const running = matchingPids.length > 0;
 
   if (!running) return false;
 
