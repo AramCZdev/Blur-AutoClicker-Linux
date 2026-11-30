@@ -73,6 +73,7 @@ import {
   LINUX_ALPHA_CUSTOM_THEMES_DISABLED,
   LINUX_ALPHA_SOUNDS_DISABLED,
   LINUX_ALPHA_UPDATES_DISABLED,
+  sanitizeLinuxAlphaSettings,
 } from "./linuxAlpha";
 import FirstRunSetup from "./components/FirstRunSetup";
 import { webviewZoom } from "./uiScale";
@@ -188,10 +189,7 @@ async function syncSettingsToBackend(settings: Settings) {
   );
   await invoke("update_settings", {
     settings: {
-      ...backendSettings,
-      ...(LINUX_ALPHA_CLICK_POINTS_DISABLED
-        ? { clickPointsEnabled: false }
-        : {}),
+      ...sanitizeLinuxAlphaSettings(backendSettings),
       version: BACKEND_SETTINGS_SCHEMA_VERSION,
     },
   });
@@ -405,9 +403,11 @@ export default function App() {
 
     if (Object.keys(rest).length > 0) {
       const uiBase = uiSettingsRef.current;
-      const nextCommittedSettings = sanitizeSettings(
-        { ...committedSettingsRef.current, ...rest },
-        APP_VERSION,
+      const nextCommittedSettings = sanitizeLinuxAlphaSettings(
+        sanitizeSettings(
+          { ...committedSettingsRef.current, ...rest },
+          APP_VERSION,
+        ),
       );
       const nextUiSettings = {
         ...nextCommittedSettings,
@@ -764,9 +764,8 @@ export default function App() {
         `preset-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
       const defaultSnapshot = buildPresetSnapshot(committedSettingsRef.current);
-      const sanitizedSettings = sanitizePresetSnapshot(
-        parsed.preset.settings,
-        defaultSnapshot,
+      const sanitizedSettings = sanitizeLinuxAlphaSettings(
+        sanitizePresetSnapshot(parsed.preset.settings, defaultSnapshot),
       );
 
       const preset: PresetDefinition = {
@@ -886,14 +885,12 @@ export default function App() {
             };
           }
 
-          if (
-            LINUX_ALPHA_CLICK_POINTS_DISABLED &&
-            hydratedSettings.clickPointsEnabled
-          ) {
-            hydratedSettings = {
-              ...hydratedSettings,
-              clickPointsEnabled: false,
-            };
+          const gateSanitizedSettings =
+            sanitizeLinuxAlphaSettings(hydratedSettings);
+          const settingsWereGateSanitized =
+            gateSanitizedSettings !== hydratedSettings;
+          if (settingsWereGateSanitized) {
+            hydratedSettings = gateSanitizedSettings;
           }
 
           lastValidHotkeyRef.current = hydratedSettings.hotkey;
@@ -938,7 +935,8 @@ export default function App() {
 
           if (
             hydratedSettings.hotkey !== loadedSettings.hotkey ||
-            hydratedSettings.alwaysOnTop !== loadedSettings.alwaysOnTop
+            hydratedSettings.alwaysOnTop !== loadedSettings.alwaysOnTop ||
+            settingsWereGateSanitized
           ) {
             await saveSettings(hydratedSettings);
           }

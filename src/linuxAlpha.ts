@@ -10,30 +10,94 @@
  * and release) has them active.
  */
 
+import type { Settings } from "./store";
+
 const gatesActive = import.meta.env.MODE !== "test";
 
-export const LINUX_ALPHA_SOUNDS_DISABLED = gatesActive;
+const GATES = {
+  sounds: true,
+  admin: true,
+  updates: true,
+  processList: true,
+  stopZoneDraw: true,
+  customThemes: true,
+  clickPoints: true,
+  platformWarning: true,
+} as const;
 
-export const LINUX_ALPHA_ADMIN_DISABLED = gatesActive;
+type GateName = keyof typeof GATES;
 
-export const LINUX_ALPHA_UPDATES_DISABLED = gatesActive;
+const isUnavailable = (gate: GateName, active = gatesActive) =>
+  active && GATES[gate];
 
-export const LINUX_ALPHA_PROCESS_LIST_DISABLED = gatesActive;
+export const LINUX_ALPHA_SOUNDS_DISABLED = isUnavailable("sounds");
 
-export const LINUX_ALPHA_STOP_ZONE_DRAW_DISABLED = gatesActive;
+export const LINUX_ALPHA_ADMIN_DISABLED = isUnavailable("admin");
 
-export const LINUX_ALPHA_CUSTOM_THEMES_DISABLED = gatesActive;
+export const LINUX_ALPHA_UPDATES_DISABLED = isUnavailable("updates");
 
-export const LINUX_ALPHA_CLICK_POINTS_DISABLED = gatesActive;
+export const LINUX_ALPHA_PROCESS_LIST_DISABLED = isUnavailable("processList");
 
-export const LINUX_ALPHA_PLATFORM_WARNING = gatesActive;
+export const LINUX_ALPHA_STOP_ZONE_DRAW_DISABLED =
+  isUnavailable("stopZoneDraw");
 
-export const LINUX_ALPHA_DISABLED_TABS: readonly string[] = gatesActive
-  ? ["sounds", "process-list"]
-  : [];
+export const LINUX_ALPHA_CUSTOM_THEMES_DISABLED = isUnavailable("customThemes");
+
+export const LINUX_ALPHA_CLICK_POINTS_DISABLED = isUnavailable("clickPoints");
+
+export const LINUX_ALPHA_PLATFORM_WARNING = isUnavailable("platformWarning");
+
+export const LINUX_ALPHA_DISABLED_TABS: readonly string[] = [
+  ...(LINUX_ALPHA_SOUNDS_DISABLED ? ["sounds"] : []),
+  ...(LINUX_ALPHA_PROCESS_LIST_DISABLED ? ["process-list"] : []),
+];
 
 export function isLinuxAlphaTabDisabled(tab: string): boolean {
   return LINUX_ALPHA_DISABLED_TABS.includes(tab);
+}
+
+/**
+ * Forces gated settings into their safe state. Use this on every path that can
+ * introduce stored settings (hydration, presets, imports and backend sync) so
+ * a disabled feature cannot run just because its old value was persisted.
+ *
+ * `active` defaults to the build mode but can be passed explicitly by tests.
+ */
+export function sanitizeLinuxAlphaSettings<T extends object>(
+  settings: T,
+  active = gatesActive,
+): T {
+  if (!active) return settings;
+
+  const current = settings as Partial<Settings>;
+  const patch: Partial<Settings> = {};
+
+  if (isUnavailable("processList", active) && current.processListEnabled) {
+    patch.processListEnabled = false;
+  }
+
+  if (isUnavailable("clickPoints", active)) {
+    if (current.clickPointsEnabled) patch.clickPointsEnabled = false;
+    if (current.clickPoints?.length) patch.clickPoints = [];
+    if (current.stopWhenComplete) patch.stopWhenComplete = false;
+    if (current.keybindClickPoints) patch.keybindClickPoints = "";
+    if (current.keybindToggleClickPoints) {
+      patch.keybindToggleClickPoints = "";
+    }
+    if (current.keybindStopWhenComplete) {
+      patch.keybindStopWhenComplete = "";
+    }
+    if (current.lastPanel === "click-points") patch.lastPanel = "simple";
+  }
+
+  if (isUnavailable("customThemes", active) && current.theme === "custom") {
+    patch.theme = "dark";
+    patch.activeThemeProfileId = "";
+  }
+
+  return Object.keys(patch).length > 0
+    ? ({ ...settings, ...patch } as T)
+    : settings;
 }
 
 export const LINUX_ALPHA_UNAVAILABLE_TEXT = {

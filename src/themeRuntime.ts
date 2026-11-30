@@ -14,6 +14,12 @@ import {
 } from "./themeModel";
 import { emitThemeState, onThemeApply, summarizeProfiles } from "./themeBridge";
 import { APP_VERSION } from "./store";
+import {
+  LINUX_ALPHA_CUSTOM_THEMES_DISABLED,
+  sanitizeLinuxAlphaSettings,
+} from "./linuxAlpha";
+
+const CUSTOM_THEMES_AVAILABLE = !LINUX_ALPHA_CUSTOM_THEMES_DISABLED;
 
 interface ThemeRuntimeOptions {
   settings: Settings;
@@ -123,7 +129,11 @@ export function useThemeRuntime({
         if (activeThemeProfileId === message.profileId) {
           activeThemeProfileId = "";
         }
-      } else if (incoming && message.activateCustom) {
+      } else if (
+        incoming &&
+        message.activateCustom &&
+        !LINUX_ALPHA_CUSTOM_THEMES_DISABLED
+      ) {
         theme = "custom";
         activeThemeProfileId = incoming.id;
       }
@@ -137,9 +147,11 @@ export function useThemeRuntime({
         theme = "dark";
       }
 
-      const nextCommittedSettings = sanitizeSettings(
-        { ...current, theme, themeProfiles, activeThemeProfileId },
-        APP_VERSION,
+      const nextCommittedSettings = sanitizeLinuxAlphaSettings(
+        sanitizeSettings(
+          { ...current, theme, themeProfiles, activeThemeProfileId },
+          APP_VERSION,
+        ),
       );
       commitSettings(nextCommittedSettings);
       themeAckSeqRef.current = message.seq;
@@ -178,7 +190,9 @@ export function useThemeRuntime({
     publishThemeState(settings, themeAckSeqRef.current);
   }, [publishThemeState, settings, settingsLoaded]);
 
-  const activeThemeProfile = findThemeProfile(settings);
+  const activeThemeProfile = CUSTOM_THEMES_AVAILABLE
+    ? findThemeProfile(settings)
+    : null;
   const accentHex =
     settings.theme === "custom" && activeThemeProfile
       ? activeThemeProfile.tokens.accent.hex
@@ -187,7 +201,7 @@ export function useThemeRuntime({
 
   useEffect(() => {
     if (!settingsLoaded) return;
-    if (settings.theme !== "custom") {
+    if (!CUSTOM_THEMES_AVAILABLE || settings.theme !== "custom") {
       applyAccentTheme(accentHex, themeBase);
     }
 
@@ -216,13 +230,10 @@ export function useThemeRuntime({
     const root = document.querySelector(".app-root") as HTMLElement | null;
     if (!root) return;
 
-    const profile = findThemeProfile(settings);
-    const base = themeBaseOf(settings.theme, profile);
-    const tokens = resolveThemeTokens(
-      settings.theme,
-      profile,
-      settings.accentColor,
-    );
+    const profile = CUSTOM_THEMES_AVAILABLE ? findThemeProfile(settings) : null;
+    const themeMode = CUSTOM_THEMES_AVAILABLE ? settings.theme : "dark";
+    const base = themeBaseOf(themeMode, profile);
+    const tokens = resolveThemeTokens(themeMode, profile, settings.accentColor);
     const applied = themeAppliedTokensRef.current;
     const opacities = {
       window: windowOpacity,
