@@ -4,6 +4,7 @@ import { logDiagnostic } from "../diagnostics";
 import { playClickerSound, type ClickerSoundKind } from "../soundPlayback";
 import { SETTINGS_LIMITS } from "../settingsSchema";
 import type { Settings } from "../store";
+import { LINUX_ALPHA_SOUNDS_DISABLED } from "../linuxAlpha";
 import "./FirstRunSetup.css";
 
 const OVERLAY_SIZE_MIN = SETTINGS_LIMITS.indicatorSize.min;
@@ -77,12 +78,16 @@ function VolumeRow({
 }
 
 export default function FirstRunSetup({ settings, update, onFinish }: Props) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(LINUX_ALPHA_SOUNDS_DISABLED ? 1 : 0);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, [step]);
+
+  const soundsStepEnabled = !LINUX_ALPHA_SOUNDS_DISABLED;
+  const totalSteps = soundsStepEnabled ? 2 : 1;
+  const currentStep = soundsStepEnabled ? step + 1 : 1;
 
   const soundsOn = settings.enableSoundEnabled && settings.disableSoundEnabled;
 
@@ -118,11 +123,15 @@ export default function FirstRunSetup({ settings, update, onFinish }: Props) {
       <header className="first-run-header">
         <div className="first-run-topline">
           <div className="first-run-steps" aria-hidden="true">
-            <span className={`first-run-dot ${step === 0 ? "active" : ""}`} />
+            {soundsStepEnabled && (
+              <span className={`first-run-dot ${step === 0 ? "active" : ""}`} />
+            )}
             <span className={`first-run-dot ${step === 1 ? "active" : ""}`} />
           </div>
           <span className="first-run-eyebrow">First-time setup</span>
-          <span className="first-run-step">Step {step + 1} of 2</span>
+          <span className="first-run-step">
+            Step {currentStep} of {totalSteps}
+          </span>
         </div>
         <h2 className="first-run-title" tabIndex={-1} ref={headingRef}>
           {step === 0 ? "Sounds" : "Overlay"}
@@ -230,7 +239,7 @@ export default function FirstRunSetup({ settings, update, onFinish }: Props) {
           Skip setup
         </button>
         <div className="first-run-footer-actions">
-          {step > 0 && (
+          {soundsStepEnabled && step > 0 && (
             <button
               type="button"
               className="first-run-btn"
