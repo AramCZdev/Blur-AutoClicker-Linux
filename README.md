@@ -1,15 +1,15 @@
 <div align="center">
   <p align="center">
-    <a href="https://github.com/Blur009/Blur-AutoClicker/releases"><img src="https://img.shields.io/github/downloads/Blur009/Blur-AutoClicker/total?style=for-the-badge&label=downloads" alt="Downloads"></a>
-    <img src="https://img.shields.io/github/package-json/v/Blur009/Blur-AutoClicker?style=for-the-badge&label=version" alt="Version">
-    <img src="https://img.shields.io/github/license/Blur009/Blur-AutoClicker?style=for-the-badge" alt="License">
-    <img src="https://img.shields.io/github/stars/Blur009/Blur-AutoClicker?style=for-the-badge&label=stars" alt="Stars">
-    <a href="https://discord.gg/jhWEW747x5"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+    <a href="https://github.com/AramCZdev/Blur-AutoClicker-Linux/releases"><img src="https://img.shields.io/github/downloads/AramCZdev/Blur-AutoClicker-Linux/total?style=for-the-badge&label=downloads" alt="Downloads"></a>
+    <img src="https://img.shields.io/github/package-json/v/AramCZdev/Blur-AutoClicker-Linux?style=for-the-badge&label=version" alt="Version">
+    <img src="https://img.shields.io/github/license/AramCZdev/Blur-AutoClicker-Linux?style=for-the-badge" alt="License">
+    <img src="https://img.shields.io/github/stars/AramCZdev/Blur-AutoClicker-Linux?style=for-the-badge&label=stars" alt="Stars">
+    <a href="https://discord.gg/x8m4NjEaSs"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   </p>
 
   
 
-  # Blur Auto Clicker
+  # Blur Auto Clicker Linux
 
   **THIS IS NOT THE ORIGINAL PROJECT THIS IS JUST A FORK THAT MAKES IT RUN ON LINUX. CHECK OUT THE ORIGINAL PROJECT [HERE](https://github.com/Blur009/Blur-AutoClicker)**
 
