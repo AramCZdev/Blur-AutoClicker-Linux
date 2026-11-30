@@ -15,7 +15,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     tab: "behavior",
     card: "Notices",
     label: "Administrator Window Notice",
-    hint: "Warn and offer a restart when an admin window takes focus.",
+    hint: "Warn when an elevated window takes focus.",
   },
   {
     tab: "behavior",
@@ -63,7 +63,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
     tab: "behavior",
     card: "Startup",
     label: "Run on Startup",
-    hint: "Start with Windows, hidden in the tray.",
+    hint: "Start with the system, hidden in the tray.",
   },
   {
     tab: "behavior",

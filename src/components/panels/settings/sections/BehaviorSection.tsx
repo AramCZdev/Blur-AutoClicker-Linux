@@ -257,7 +257,7 @@ export default function BehaviorSection({
     if (settings.alwaysRunAsAdmin) {
       return elevation.canElevate
         ? "Starts as administrator on the next launch."
-        : "This account cannot elevate automatically. Start it as administrator from Windows.";
+        : "This account cannot elevate automatically. Start it with elevated privileges.";
     }
     return "Not running as administrator.";
   };
@@ -352,56 +352,74 @@ export default function BehaviorSection({
           </div>
         </div>
 
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Stop Reason Alert</span>
-            <span className="settings-sublabel">
-              Show a notification when the auto clicker stops.
-            </span>
+        <LinuxAlphaUnavailable
+          reason={LINUX_ALPHA_UNAVAILABLE_TEXT.stopReason}
+          className="linux-alpha-unavailable--block"
+        >
+          <div className="settings-row">
+            <div className="settings-label-group">
+              <span className="settings-label">Stop Reason Alert</span>
+              <span className="settings-sublabel">
+                Show a notification when the auto clicker stops.
+              </span>
+            </div>
+            <div className="settings-toggle-wrapper">
+              <button
+                className={`settings-toggle ${settings.showStopReason ? "on" : "off"}`}
+                disabled
+                onClick={handleShowStopReasonToggle}
+              >
+                <span className="settings-toggle-knob" />
+              </button>
+            </div>
           </div>
-          <div className="settings-toggle-wrapper">
-            <button
-              className={`settings-toggle ${settings.showStopReason ? "on" : "off"}`}
-              onClick={handleShowStopReasonToggle}
-            >
-              <span className="settings-toggle-knob" />
-            </button>
-          </div>
-        </div>
+        </LinuxAlphaUnavailable>
 
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Strict Hotkey Modifiers</span>
-            <span className="settings-sublabel">
-              Hotkeys ignore presses with extra modifiers held.
-            </span>
+        <LinuxAlphaUnavailable
+          reason={LINUX_ALPHA_UNAVAILABLE_TEXT.strictHotkeys}
+          className="linux-alpha-unavailable--block"
+        >
+          <div className="settings-row">
+            <div className="settings-label-group">
+              <span className="settings-label">Strict Hotkey Modifiers</span>
+              <span className="settings-sublabel">
+                Hotkeys ignore presses with extra modifiers held.
+              </span>
+            </div>
+            <div className="settings-toggle-wrapper">
+              <button
+                className={`settings-toggle ${settings.strictHotkeyModifiers ? "on" : "off"}`}
+                disabled
+                onClick={handleStrictHotkeyModifiersToggle}
+              >
+                <span className="settings-toggle-knob" />
+              </button>
+            </div>
           </div>
-          <div className="settings-toggle-wrapper">
-            <button
-              className={`settings-toggle ${settings.strictHotkeyModifiers ? "on" : "off"}`}
-              onClick={handleStrictHotkeyModifiersToggle}
-            >
-              <span className="settings-toggle-knob" />
-            </button>
-          </div>
-        </div>
+        </LinuxAlphaUnavailable>
 
-        <div className="settings-row">
-          <div className="settings-label-group">
-            <span className="settings-label">Stop on Alt+Tab</span>
-            <span className="settings-sublabel">
-              End the run when the task switcher opens.
-            </span>
+        <LinuxAlphaUnavailable
+          reason={LINUX_ALPHA_UNAVAILABLE_TEXT.taskSwitcher}
+          className="linux-alpha-unavailable--block"
+        >
+          <div className="settings-row">
+            <div className="settings-label-group">
+              <span className="settings-label">Stop on Alt+Tab</span>
+              <span className="settings-sublabel">
+                End the run when the task switcher opens.
+              </span>
+            </div>
+            <div className="settings-toggle-wrapper">
+              <button
+                className={`settings-toggle ${settings.taskSwitcherStopEnabled ? "on" : "off"}`}
+                disabled
+                onClick={handleTaskSwitcherStopToggle}
+              >
+                <span className="settings-toggle-knob" />
+              </button>
+            </div>
           </div>
-          <div className="settings-toggle-wrapper">
-            <button
-              className={`settings-toggle ${settings.taskSwitcherStopEnabled ? "on" : "off"}`}
-              onClick={handleTaskSwitcherStopToggle}
-            >
-              <span className="settings-toggle-knob" />
-            </button>
-          </div>
-        </div>
+        </LinuxAlphaUnavailable>
 
         <div className="settings-row">
           <div className="settings-label-group">
@@ -524,7 +542,7 @@ export default function BehaviorSection({
             <div className="settings-label-group">
               <span className="settings-label">Run on Startup</span>
               <span className="settings-sublabel">
-                Start with Windows, hidden in the tray.
+                Start with the system, hidden in the tray.
               </span>
             </div>
             <div className="settings-toggle-wrapper">
@@ -552,7 +570,7 @@ export default function BehaviorSection({
                   Administrator Window Notice
                 </span>
                 <span className="settings-sublabel">
-                  Warn and offer a restart when an admin window takes focus.
+                  Warn when an elevated window takes focus.
                 </span>
               </div>
               <div className="settings-toggle-wrapper">
@@ -575,7 +593,7 @@ export default function BehaviorSection({
                 Administrator Window Notice
               </span>
               <span className="settings-sublabel">
-                Warn and offer a restart when an admin window takes focus.
+                Warn when an elevated window takes focus.
               </span>
             </div>
             <div className="settings-toggle-wrapper">

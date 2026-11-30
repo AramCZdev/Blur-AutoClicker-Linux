@@ -115,6 +115,12 @@ export const LINUX_ALPHA_UNAVAILABLE_TEXT = {
     "Custom themes are not available in this Linux alpha yet. Use Dark or Light; the theme editor will return once it is validated.",
   clickPoints:
     "Click Points are not available in this Linux alpha yet. The tab, keybinds and status indicator are disabled until the runtime supports them.",
+  stopReason:
+    "Stop Reason Alert is not wired up in this Linux alpha. The stop reason still appears in the status bar.",
+  strictHotkeys:
+    "Strict Hotkey Modifiers is not implemented in the X11 hotkey listener. Extra modifiers are ignored for now.",
+  taskSwitcher:
+    "Stop on Alt+Tab uses Windows task-switcher detection and cannot trigger on Linux. Use a corner or edge failsafe instead.",
   wayland:
     "This Linux alpha supports X11 and XWayland sessions only. Pure Wayland sessions cannot use global hotkeys or injected input.",
 } as const;

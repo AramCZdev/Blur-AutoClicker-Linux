@@ -180,7 +180,7 @@ export default function KeybindsSection({ settings, update }: Props) {
     <>
       <SettingsCard
         title="Master Switch"
-        description="A key that turns clicking on and off anywhere in Windows. Empty means clicking is always allowed."
+        description="A key that turns clicking on and off anywhere in the session. Empty means clicking is always allowed."
       >
         <KeybindRow
           label="Master Key"

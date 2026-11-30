@@ -335,20 +335,38 @@ fn listener_loop(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
     let mut grabbed: Vec<(Keycode, u16)> = Vec::new();
     let mut last_refresh = Instant::now() - Duration::from_secs(1);
+    let mut previous_capture_active = false;
     let mut hotkey_was_pressed = false;
     let mut master_was_pressed = false;
 
     loop {
-        if last_refresh.elapsed() >= Duration::from_millis(200) {
-            let state = app.state::<crate::ClickerState>();
-            let hotkey = state
-                .registered_hotkey
-                .lock()
-                .unwrap_or_else(poisoned_inner);
-            let master = state.master_key.lock().unwrap_or_else(poisoned_inner);
-            let bindings: Vec<&HotkeyBinding> = hotkey.iter().chain(master.iter()).collect();
-            let wanted = grab_set(&bindings, &codes);
+        let state = app.state::<crate::ClickerState>();
+        let capture_active = state.hotkey_capture_active.load(Ordering::SeqCst)
+            || state.click_point_pick_active.load(Ordering::SeqCst)
+            || state.custom_stop_zone_pick_active.load(Ordering::SeqCst);
+        let suppress_until = state.suppress_hotkey_until_ms.load(Ordering::SeqCst);
+        let suppress_release = state.suppress_hotkey_until_release.load(Ordering::SeqCst);
+
+        if capture_active != previous_capture_active
+            || last_refresh.elapsed() >= Duration::from_millis(200)
+        {
+            // A passive grab delivers the key to this process instead of the
+            // webview. While a capture field or picker is active, drop all
+            // grabs so WebKitGTK receives every key, including the key that is
+            // currently bound.
+            let wanted = if capture_active {
+                Vec::new()
+            } else {
+                let hotkey = state
+                    .registered_hotkey
+                    .lock()
+                    .unwrap_or_else(poisoned_inner);
+                let master = state.master_key.lock().unwrap_or_else(poisoned_inner);
+                let bindings: Vec<&HotkeyBinding> = hotkey.iter().chain(master.iter()).collect();
+                grab_set(&bindings, &codes)
+            };
             apply_grabs(&conn, root, &wanted, &mut grabbed);
+            previous_capture_active = capture_active;
             last_refresh = Instant::now();
         }
 
@@ -365,7 +383,6 @@ fn listener_loop(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         };
         let keys = reply.keys;
 
-        let state = app.state::<crate::ClickerState>();
         let hotkey_binding = state
             .registered_hotkey
             .lock()
@@ -377,11 +394,6 @@ fn listener_loop(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(poisoned_inner)
             .clone();
         let master_hold = state.master_hold_mode.load(Ordering::SeqCst);
-        let capture_active = state.hotkey_capture_active.load(Ordering::SeqCst)
-            || state.click_point_pick_active.load(Ordering::SeqCst)
-            || state.custom_stop_zone_pick_active.load(Ordering::SeqCst);
-        let suppress_until = state.suppress_hotkey_until_ms.load(Ordering::SeqCst);
-        let suppress_release = state.suppress_hotkey_until_release.load(Ordering::SeqCst);
 
         let hotkey_pressed = hotkey_binding
             .as_ref()

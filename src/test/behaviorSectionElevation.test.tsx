@@ -195,7 +195,7 @@ describe("Run as Administrator toggle", () => {
     renderSection({ alwaysRunAsAdmin: true });
     expect(
       await screen.findByText(
-        "This account cannot elevate automatically. Start it as administrator from Windows.",
+        "This account cannot elevate automatically. Start it with elevated privileges.",
       ),
     ).toBeInTheDocument();
   });
@@ -470,5 +470,15 @@ describe("Run as Administrator toggle", () => {
     await screen.findByText("Not running as administrator.");
     await user.click(toggleFor("Administrator Window Notice"));
     expect(update).toHaveBeenCalledWith({ elevationNoticeEnabled: false });
+  });
+});
+
+describe("Behavior options unavailable on Linux", () => {
+  it("disables the Windows-only behavior toggles", () => {
+    renderSection();
+
+    expect(toggleFor("Stop Reason Alert")).toBeDisabled();
+    expect(toggleFor("Strict Hotkey Modifiers")).toBeDisabled();
+    expect(toggleFor("Stop on Alt+Tab")).toBeDisabled();
   });
 });
