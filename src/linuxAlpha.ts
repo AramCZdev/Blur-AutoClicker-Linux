@@ -14,6 +14,12 @@ import type { Settings } from "./store";
 
 const gatesActive = import.meta.env.MODE !== "test";
 
+/**
+ * This fork only ships on Linux, but the Vitest runner (`test` mode) keeps the
+ * upstream Windows code paths under test. Real builds take the Linux paths.
+ */
+export const LINUX_ALPHA_RUNTIME = gatesActive;
+
 const GATES = {
   sounds: true,
   admin: true,
@@ -21,7 +27,7 @@ const GATES = {
   processList: true,
   stopZoneDraw: true,
   customThemes: true,
-  clickPoints: true,
+  clickPoints: false,
   platformWarning: true,
 } as const;
 

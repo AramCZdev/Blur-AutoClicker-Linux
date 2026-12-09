@@ -227,6 +227,10 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
             // Software-rendered WebKitGTK on X11 can fail to repaint a
             // transparent window, leaving it blank or partially drawn.
             .transparent(!cfg!(target_os = "linux"))
+            // Opaque Linux windows flash their default (black) background
+            // whenever GTK exposes an unpainted strip mid-resize. Match the
+            // default dark theme so those frames are invisible.
+            .background_color(tauri::window::Color(12, 12, 14, 255))
             .maximizable(false)
             .shadow(false);
 
@@ -271,10 +275,14 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     #[cfg(target_os = "linux")]
     {
         let handle = app.handle().clone();
-        window.on_window_event(move |event| {
-            if matches!(event, tauri::WindowEvent::Focused(true)) {
+        window.on_window_event(move |event| match event {
+            tauri::WindowEvent::Focused(true) => {
                 crate::linux_repaint::focus_main_webview(&handle);
             }
+            tauri::WindowEvent::Resized(_) => {
+                crate::linux_repaint::resize_main_webview(&handle);
+            }
+            _ => {}
         });
     }
 

@@ -24,6 +24,27 @@ pub fn repaint_main_window(app: &AppHandle) {
     refresh_main_webview(app, false);
 }
 
+/// Called on `WindowEvent::Resized`. WebKitGTK can keep the previous surface
+/// for a frame after the X11 window shrinks, which shows up as an unpainted
+/// (black) strip until something else forces a redraw. Queue a draw now and
+/// once more after the surface has settled.
+pub fn resize_main_webview(app: &AppHandle) {
+    refresh_main_webview(app, false);
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.with_webview(|webview| {
+        use gtk::prelude::WidgetExt;
+
+        let webview = webview.inner();
+        gtk::glib::timeout_add_local_once(Duration::from_millis(30), move || {
+            webview.queue_resize();
+            webview.queue_draw();
+        });
+    });
+}
+
 /// Called when the window is restored from the tray or explicitly focused by
 /// a frontend command. Always reload: at this point the user expects a clean
 /// window, and a stale WebKit surface cannot be detected reliably.

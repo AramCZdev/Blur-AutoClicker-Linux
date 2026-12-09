@@ -73,6 +73,7 @@ import {
   LINUX_ALPHA_ADMIN_DISABLED,
   LINUX_ALPHA_CLICK_POINTS_DISABLED,
   LINUX_ALPHA_CUSTOM_THEMES_DISABLED,
+  LINUX_ALPHA_RUNTIME,
   LINUX_ALPHA_SOUNDS_DISABLED,
   LINUX_ALPHA_UPDATES_DISABLED,
   sanitizeLinuxAlphaSettings,
@@ -1221,6 +1222,20 @@ export default function App() {
         const monitorScale = await appWindow.scaleFactor();
         const currentH = currentSize.height / monitorScale;
         const currentW = currentSize.width / monitorScale;
+
+        if (LINUX_ALPHA_RUNTIME) {
+          if (cancelled) return;
+          // Resize in one step. The animated two-phase shrink below keeps the
+          // X11 window larger than the content for ~200 ms, which WebKitGTK
+          // exposes as an unpainted black strip before the final resize.
+          root.style.transition = "none";
+          await appWindow.setSize(new LogicalSize(width, windowHeight));
+          if (cancelled) return;
+          root.style.width = `${cssWidth}px`;
+          root.style.height = `${cssHeight}px`;
+          void root.offsetHeight;
+          return;
+        }
 
         if (width < currentW || windowHeight < currentH) {
           const snapW = width >= currentW ? width : currentW;
