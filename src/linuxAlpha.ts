@@ -27,7 +27,7 @@ const GATES = {
   processList: true,
   stopZoneDraw: true,
   customThemes: true,
-  clickPoints: false,
+  clickPoints: true,
   platformWarning: true,
 } as const;
 

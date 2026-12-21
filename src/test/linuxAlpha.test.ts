@@ -9,7 +9,7 @@ describe("sanitizeLinuxAlphaSettings", () => {
     expect(sanitizeLinuxAlphaSettings(settings, false)).toBe(settings);
   });
 
-  it("clears gated process-list and custom-theme state without touching click points", () => {
+  it("clears gated process-list, click-point, custom-theme and panel state", () => {
     const settings = {
       ...createDefaultSettings("0.0.0"),
       processListEnabled: true,
@@ -28,13 +28,13 @@ describe("sanitizeLinuxAlphaSettings", () => {
     const sanitized = sanitizeLinuxAlphaSettings(settings, true);
 
     expect(sanitized.processListEnabled).toBe(false);
-    expect(sanitized.clickPointsEnabled).toBe(true);
-    expect(sanitized.clickPoints).toEqual(settings.clickPoints);
-    expect(sanitized.stopWhenComplete).toBe(true);
-    expect(sanitized.keybindClickPoints).toBe("Digit4");
-    expect(sanitized.keybindToggleClickPoints).toBe("KeyT");
-    expect(sanitized.keybindStopWhenComplete).toBe("KeyS");
-    expect(sanitized.lastPanel).toBe("click-points");
+    expect(sanitized.clickPointsEnabled).toBe(false);
+    expect(sanitized.clickPoints).toEqual([]);
+    expect(sanitized.stopWhenComplete).toBe(false);
+    expect(sanitized.keybindClickPoints).toBe("");
+    expect(sanitized.keybindToggleClickPoints).toBe("");
+    expect(sanitized.keybindStopWhenComplete).toBe("");
+    expect(sanitized.lastPanel).toBe("simple");
     expect(sanitized.theme).toBe("dark");
     expect(sanitized.activeThemeProfileId).toBe("");
     expect(settings.processListEnabled).toBe(true);
